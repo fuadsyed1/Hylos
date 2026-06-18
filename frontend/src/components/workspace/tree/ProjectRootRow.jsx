@@ -5,8 +5,8 @@ export default function ProjectRootRow({
   selectedDirectory,
   onDirectorySelect,
   onUploadClick,
-  onRenameProject,
-  onDeleteProject,
+  onEditProject,
+  onRequestDeleteProject,
 }) {
   const isSelected = selectedDirectory === "project_root";
 
@@ -26,36 +26,22 @@ export default function ProjectRootRow({
         </button>
 
         <button
-            onClick={(event) => {
-                event.stopPropagation();
-
-                const newName = window.prompt(
-                    "Enter new project name:",
-                    selectedProject.name
-                );
-
-                if (!newName || !newName.trim()) return;
-
-                onRenameProject(selectedProject.id, newName.trim());
-            }}
+          onClick={(event) => {
+            event.stopPropagation();
+            onEditProject(selectedProject);
+          }}
         >
-            <Pencil size={14} />
+          <Pencil size={14} />
         </button>
 
         <button
-            onClick={(event) => {
-                event.stopPropagation();
-
-                const confirmed = window.confirm(
-                    `Delete "${selectedProject.name}"?`
-                );
-
-                if (!confirmed) return;
-
-                onDeleteProject(selectedProject.id);
-            }}
+          className="delete-btn"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRequestDeleteProject(selectedProject);
+          }}
         >
-            <Trash2 size={14} />
+          <Trash2 size={14} />
         </button>
       </div>
     </div>

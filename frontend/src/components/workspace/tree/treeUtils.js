@@ -60,3 +60,51 @@ export const addFilesToNode = (nodes, nodeId, files) =>
       children: addFilesToNode(node.children || [], nodeId, files),
     };
   });
+
+export const renameNode = (nodes, nodeId, newName) =>
+  nodes.map((node) => {
+    if (node.id === nodeId) {
+      return {
+        ...node,
+        name: newName,
+      };
+    }
+
+    return {
+      ...node,
+      children: renameNode(node.children || [], nodeId, newName),
+    };
+  });
+
+export const deleteNode = (nodes, nodeId) =>
+  nodes
+    .filter((node) => node.id !== nodeId)
+    .map((node) => ({
+      ...node,
+      children: deleteNode(node.children || [], nodeId),
+    }));
+
+export const getAllFolders = (nodes, folders = []) => {
+  for (const node of nodes) {
+    folders.push({
+      id: node.id,
+      name: node.name,
+    });
+
+    getAllFolders(node.children || [], folders);
+  }
+
+  return folders;
+};
+
+export const findNode = (nodes, nodeId) => {
+  for (const node of nodes) {
+    if (node.id === nodeId) return node;
+
+    const found = findNode(node.children || [], nodeId);
+
+    if (found) return found;
+  }
+
+  return null;
+};

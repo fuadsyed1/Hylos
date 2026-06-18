@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Folder, Plus, Upload } from "lucide-react";
 import ProjectTree from "./ProjectTree";
+import FolderNameRequiredModal from "./FolderNameRequiredModal";
 
 export default function WorkspaceSidebar({
   selectedProject,
@@ -11,16 +12,22 @@ export default function WorkspaceSidebar({
   onCreateProject,
   onCreateFolder,
   onUploadDatasets,
-  onRenameProject,
-  onDeleteProject,
+  onEditProject,
+  onRequestDeleteProject,
   onBottomUpload,
   projectTree,
+  onRenameFolder,
+  onDeleteFolder,
 }) {
   const [folderName, setFolderName] = useState("");
+  const [showFolderErrorModal, setShowFolderErrorModal] = useState(false);
 
   const handleCreateFolder = () => {
+    if (!folderName.trim()) {
+      setShowFolderErrorModal(true);
+      return;
+    }
     if (!selectedProject) return;
-    if (!folderName.trim()) return;
 
     onCreateFolder(folderName, selectedDirectory);
     setFolderName("");
@@ -43,8 +50,10 @@ export default function WorkspaceSidebar({
         selectedDirectory={selectedDirectory}
         onDirectorySelect={onDirectorySelect}
         onUploadDatasets={onUploadDatasets}
-        onRenameProject={onRenameProject}
-        onDeleteProject={onDeleteProject}
+        onEditProject={onEditProject}
+        onRequestDeleteProject={onRequestDeleteProject}
+        onRenameFolder={onRenameFolder}
+        onDeleteFolder={onDeleteFolder}
         projectTree={projectTree}
       />
 
@@ -70,6 +79,11 @@ export default function WorkspaceSidebar({
           </button>
         </div>
       </div>
+
+      <FolderNameRequiredModal
+        isOpen={showFolderErrorModal}
+        onClose={() => setShowFolderErrorModal(false)}
+      />
     </aside>
   );
 }

@@ -7,8 +7,10 @@ export default function ProjectTree({
   selectedDirectory,
   onDirectorySelect,
   onUploadDatasets,
-  onRenameProject,
-  onDeleteProject,
+  onEditProject,
+  onRequestDeleteProject,
+  onRenameFolder,
+  onDeleteFolder,
   projectTree = [],
 }) {
   const fileInputRef = useRef(null);
@@ -59,8 +61,8 @@ export default function ProjectTree({
         selectedDirectory={selectedDirectory}
         onDirectorySelect={onDirectorySelect}
         onUploadClick={handleUploadClick}
-        onRenameProject={onRenameProject}
-        onDeleteProject={onDeleteProject}
+        onEditProject={onEditProject}
+        onRequestDeleteProject={onRequestDeleteProject}
       />
 
       {projectTree.map((folder) => (
@@ -71,6 +73,8 @@ export default function ProjectTree({
           openFolders={openFolders}
           onToggleFolder={handleToggleFolder}
           onDirectorySelect={onDirectorySelect}
+          onRenameFolder={onRenameFolder}
+          onDeleteFolder={onDeleteFolder}
         />
       ))}
     </div>

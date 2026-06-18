@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Folder, MoreVertical } from "lucide-react";
 import TreeFileNode from "./TreeFileNode";
 import FolderMenu from "./FolderMenu";
@@ -10,8 +10,29 @@ export default function TreeFolderNode({
   openFolders,
   onToggleFolder,
   onDirectorySelect,
+  onRenameFolder,
+  onDeleteFolder,
 }) {
   const [showMenu, setShowMenu] = useState(false);
+
+  const menuRef = useRef(null);
+
+    useEffect(() => {
+      const handleClickOutside = (event) => {
+        if (
+          menuRef.current &&
+          !menuRef.current.contains(event.target)
+        ) {
+          setShowMenu(false);
+        }
+      };
+
+      document.addEventListener("mousedown", handleClickOutside);
+
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+      };
+    }, []);
 
   const isOpen = openFolders[folder.id] !== false;
   const isSelected = selectedDirectory === folder.id;
@@ -38,7 +59,7 @@ export default function TreeFolderNode({
           <span>{folder.name}</span>
         </div>
 
-        <div className="tree-menu-wrapper">
+        <div className="tree-menu-wrapper" ref={menuRef}>
           <button
             className="more-btn"
             onClick={(event) => {
@@ -49,7 +70,13 @@ export default function TreeFolderNode({
             <MoreVertical size={15} />
           </button>
 
-          {showMenu && <FolderMenu folder={folder} />}
+          {showMenu && (
+            <FolderMenu 
+              folder={folder} 
+              onRename={onRenameFolder}
+              onDelete={onDeleteFolder}
+              />
+            )}
         </div>
       </div>
 
@@ -66,6 +93,8 @@ export default function TreeFolderNode({
             openFolders={openFolders}
             onToggleFolder={onToggleFolder}
             onDirectorySelect={onDirectorySelect}
+            onRenameFolder={onRenameFolder}
+            onDeleteFolder={onDeleteFolder}
           />
         ))}
     </div>

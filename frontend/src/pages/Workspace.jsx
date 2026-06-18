@@ -1,12 +1,18 @@
 import { useRef, useState } from "react";
 import { Menu } from "lucide-react";
 import CreateProjectModal from "../components/workspace/CreateProjectModal";
+import EditProjectModal from "../components/workspace/EditProjectModal";
+import DeleteProjectModal from "../components/workspace/DeleteProjectModal";
 import ProjectsModal from "../components/workspace/ProjectsModal";
 import WorkspaceSidebar from "../components/workspace/WorkspaceSidebar";
 import WorkspaceHome from "../components/workspace/WorkspaceHome";
 import DatasetsView from "../components/workspace/DatasetsView";
 import OutputsView from "../components/workspace/OutputsView";
+import ProjectInfoModal from "../components/workspace/ProjectInfoModal";
 import HylosInputPanel from "../components/workspace/HylosInputPanel";
+import RenameItemModal from "../components/workspace/RenameItemModal";
+import DeleteItemModal from "../components/workspace/DeleteItemModal";
+import { renameNode, deleteNode } from "../components/workspace/tree/treeUtils";
 import {
   createInitialTree,
   addFolderToTree,
@@ -18,13 +24,26 @@ export default function Workspace() {
   const datasetInputRef = useRef(null);
 
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [showEditProjectModal, setShowEditProjectModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
+
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
+  const [projectToEdit, setProjectToEdit] = useState(null);
   const [selectedDirectory, setSelectedDirectory] = useState("none");
+
   const [datasetsByProject, setDatasetsByProject] = useState({});
   const [outputsByProject, setOutputsByProject] = useState({});
   const [projectTreeByProject, setProjectTreeByProject] = useState({});
+
+  const [showDeleteProjectModal, setShowDeleteProjectModal] = useState(false);
+  const [projectToDelete, setProjectToDelete] = useState(null);
+
+  const [showProjectInfoModal, setShowProjectInfoModal] = useState(false);
+  const [projectToView, setProjectToView] = useState(null);
+
+  const [renameItem, setRenameItem] = useState(null);
+  const [deleteItem, setDeleteItem] = useState(null);
 
   const currentTree = selectedProject
     ? projectTreeByProject[selectedProject.id] || []
@@ -55,6 +74,88 @@ export default function Workspace() {
     setSelectedProject(project);
     setSelectedDirectory("project_root");
     setShowProjectsModal(false);
+  };
+
+  const handleOpenEditProject = (project) => {
+    setProjectToEdit(project);
+    setShowEditProjectModal(true);
+  };
+
+  const handleOpenDeleteProject = (project) => {
+    setProjectToDelete(project);
+    setShowDeleteProjectModal(true);
+  };
+
+  const handleShowProjectInfo = (project) => {
+    setProjectToView(project);
+    setShowProjectInfoModal(true);
+  };
+
+  const handleToggleFavoriteProject = (projectId) => {
+    setProjects((previous) =>
+      previous.map((project) =>
+        project.id === projectId
+          ? { ...project, favorite: !project.favorite }
+          : project
+      )
+    );
+
+    setSelectedProject((previous) =>
+      previous && previous.id === projectId
+        ? { ...previous, favorite: !previous.favorite }
+        : previous
+    );
+  };
+
+  const handleSaveProject = (projectId, updates) => {
+    setProjects((previous) =>
+      previous.map((project) =>
+        project.id === projectId ? { ...project, ...updates } : project
+      )
+    );
+
+    setSelectedProject((previous) =>
+      previous && previous.id === projectId
+        ? { ...previous, ...updates }
+        : previous
+    );
+  };
+
+  const handleOpenRenameFolder = (folder) => {
+    setRenameItem({ ...folder, kind: "Folder" });
+  };
+
+  const handleOpenDeleteFolder = (folder) => {
+    setDeleteItem({ ...folder, kind: "Folder" });
+  };
+
+  const handleRenameItem = (item, newName) => {
+    if (!selectedProject) return;
+
+    setProjectTreeByProject((previous) => ({
+      ...previous,
+      [selectedProject.id]: renameNode(
+        previous[selectedProject.id] || [],
+        item.id,
+        newName
+      ),
+    }));
+  };
+
+  const handleDeleteItem = (item) => {
+    if (!selectedProject) return;
+
+    setProjectTreeByProject((previous) => ({
+      ...previous,
+      [selectedProject.id]: deleteNode(
+        previous[selectedProject.id] || [],
+        item.id
+      ),
+    }));
+
+    if (selectedDirectory === item.id) {
+      setSelectedDirectory("project_root");
+    }
   };
 
   const handleCreateFolder = (folderName, parentDirectoryId) => {
@@ -96,6 +197,7 @@ export default function Workspace() {
       name: file.name,
       size: file.size,
       type: file.type || "Unknown",
+      file,
     }));
 
     setDatasetsByProject((previous) => ({
@@ -137,20 +239,6 @@ export default function Workspace() {
 
     return findNodeName(currentTree, selectedDirectory) || "Project Files";
   };
-
-  const handleRenameProject = (projectId, newName) => {
-  setProjects((previous) =>
-    previous.map((project) =>
-      project.id === projectId ? { ...project, name: newName } : project
-    )
-  );
-
-  setSelectedProject((previous) =>
-    previous && previous.id === projectId
-      ? { ...previous, name: newName }
-      : previous
-  );
-};
 
   const handleDeleteProject = (projectId) => {
     setProjects((previous) =>
@@ -210,11 +298,13 @@ export default function Workspace() {
             onCreateFolder={handleCreateFolder}
             onUploadDatasets={handleUploadDatasets}
             onBottomUpload={handleBottomUpload}
-            onRenameProject={handleRenameProject}
-            onDeleteProject={handleDeleteProject}
+            onEditProject={handleOpenEditProject}
+            onRequestDeleteProject={handleOpenDeleteProject}
             projectTree={currentTree}
             datasets={currentDatasets}
             outputs={currentOutputs}
+            onRenameFolder={handleOpenRenameFolder}
+            onDeleteFolder={handleOpenDeleteFolder}
           />
 
           <main className="matflow-main">
@@ -255,11 +345,57 @@ export default function Workspace() {
         onCreateProject={handleCreateProject}
       />
 
+      <EditProjectModal
+        isOpen={showEditProjectModal}
+        project={projectToEdit}
+        onClose={() => {
+          setShowEditProjectModal(false);
+          setProjectToEdit(null);
+        }}
+        onSaveProject={handleSaveProject}
+      />
+
+      <DeleteProjectModal
+        isOpen={showDeleteProjectModal}
+        project={projectToDelete}
+        onClose={() => {
+          setShowDeleteProjectModal(false);
+          setProjectToDelete(null);
+        }}
+        onConfirmDelete={handleDeleteProject}
+      />
+
       <ProjectsModal
         isOpen={showProjectsModal}
         onClose={() => setShowProjectsModal(false)}
         projects={projects}
-        onSelectProject={handleProjectSelect}
+        onShowProjectInfo={handleShowProjectInfo}
+        onEditProject={handleOpenEditProject}
+        onRequestDeleteProject={handleOpenDeleteProject}
+        onToggleFavoriteProject={handleToggleFavoriteProject}
+      />
+
+      <ProjectInfoModal
+        isOpen={showProjectInfoModal}
+        project={projectToView}
+        onClose={() => {
+          setShowProjectInfoModal(false);
+          setProjectToView(null);
+        }}
+      />
+
+      <RenameItemModal
+        isOpen={Boolean(renameItem)}
+        item={renameItem}
+        onClose={() => setRenameItem(null)}
+        onRename={handleRenameItem}
+      />
+
+      <DeleteItemModal
+        isOpen={Boolean(deleteItem)}
+        item={deleteItem}
+        onClose={() => setDeleteItem(null)}
+        onDelete={handleDeleteItem}
       />
     </>
   );
