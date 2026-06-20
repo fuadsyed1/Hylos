@@ -108,3 +108,19 @@ export const findNode = (nodes, nodeId) => {
 
   return null;
 };
+
+export const renameFileInTree = (nodes, fileId, newName) =>
+  nodes.map((node) => ({
+    ...node,
+    files: (node.files || []).map((file) =>
+      file.id === fileId ? { ...file, name: newName } : file
+    ),
+    children: renameFileInTree(node.children || [], fileId, newName),
+  }));
+
+export const deleteFileFromTree = (nodes, fileId) =>
+  nodes.map((node) => ({
+    ...node,
+    files: (node.files || []).filter((file) => file.id !== fileId),
+    children: deleteFileFromTree(node.children || [], fileId),
+  }));

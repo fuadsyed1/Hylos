@@ -12,6 +12,8 @@ export default function TreeFolderNode({
   onDirectorySelect,
   onRenameFolder,
   onDeleteFolder,
+  onRenameFile,
+  onDeleteFile,
 }) {
   const [showMenu, setShowMenu] = useState(false);
 
@@ -81,7 +83,15 @@ export default function TreeFolderNode({
       </div>
 
       {isOpen &&
-        folder.files?.map((file) => <TreeFileNode key={file.id} file={file} />)}
+        folder.files?.map((file) => (
+          <TreeFileNode
+            key={file.id}
+            file={file}
+            level={level + 1}
+            onRenameFile={onRenameFile}
+            onDeleteFile={onDeleteFile}
+          />
+        ))}
 
       {isOpen &&
         folder.children?.map((child) => (

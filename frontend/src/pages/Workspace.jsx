@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
 import CreateProjectModal from "../components/workspace/CreateProjectModal";
 import EditProjectModal from "../components/workspace/EditProjectModal";
@@ -18,9 +18,17 @@ import {
   addFolderToTree,
   findNodeName,
   addFilesToNode,
+  renameFileInTree,
+  deleteFileFromTree,
 } from "../components/workspace/tree/treeUtils";
 
 export default function Workspace() {
+  const userId = localStorage.getItem("user_id");
+
+  if (!userId) {
+    window.location.href = "/auth";
+    return null;
+  }
   const datasetInputRef = useRef(null);
 
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
@@ -44,6 +52,22 @@ export default function Workspace() {
 
   const [renameItem, setRenameItem] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
+
+  const [itemToRename, setItemToRename] = useState(null);
+  const [itemToDelete, setItemToDelete] = useState(null);
+
+  useEffect(() => {
+    fetch(`http://127.0.0.1:8000/projects/${userId}`)
+      .then((response) => response.json())
+      .then((data) => {
+        if (!data.success) return;
+
+        setProjects(data.projects || []);
+      })
+      .catch((error) => {
+        console.error(error);
+      });
+  }, []);
 
   const currentTree = selectedProject
     ? projectTreeByProject[selectedProject.id] || []
@@ -70,9 +94,33 @@ export default function Workspace() {
     setShowCreateProjectModal(false);
   };
 
-  const handleProjectSelect = (project) => {
+  const handleProjectSelect = async (project) => {
     setSelectedProject(project);
     setSelectedDirectory("project_root");
+
+    const userId = localStorage.getItem("user_id");
+
+    const response = await fetch(
+      `http://127.0.0.1:8000/datasets/${project.id}/${userId}`
+    );
+
+    const data = await response.json();
+    const datasets = data.success ? data.datasets || [] : [];
+
+    setDatasetsByProject((previous) => ({
+      ...previous,
+      [project.id]: datasets,
+    }));
+
+    setProjectTreeByProject((previous) => ({
+      ...previous,
+      [project.id]: addFilesToNode(
+        createInitialTree(),
+        "original_datasets",
+        datasets
+      ),
+    }));
+
     setShowProjectsModal(false);
   };
 
@@ -132,6 +180,20 @@ export default function Workspace() {
   const handleRenameItem = (item, newName) => {
     if (!selectedProject) return;
 
+    if (item.kind === "file") {
+      setProjectTreeByProject((previous) => ({
+        ...previous,
+        [selectedProject.id]: renameFileInTree(
+          previous[selectedProject.id] || [],
+          item.id,
+          `${newName}${item.extension || ""}`
+        ),
+      }));
+
+      setItemToRename(null);
+      return;
+    }
+
     setProjectTreeByProject((previous) => ({
       ...previous,
       [selectedProject.id]: renameNode(
@@ -140,10 +202,25 @@ export default function Workspace() {
         newName
       ),
     }));
+
+    setRenameItem(null);
   };
 
   const handleDeleteItem = (item) => {
     if (!selectedProject) return;
+
+    if (item.kind === "file") {
+      setProjectTreeByProject((previous) => ({
+        ...previous,
+        [selectedProject.id]: deleteFileFromTree(
+          previous[selectedProject.id] || [],
+          item.id
+        ),
+      }));
+
+      setItemToDelete(null);
+      return;
+    }
 
     setProjectTreeByProject((previous) => ({
       ...previous,
@@ -156,6 +233,8 @@ export default function Workspace() {
     if (selectedDirectory === item.id) {
       setSelectedDirectory("project_root");
     }
+
+    setDeleteItem(null);
   };
 
   const handleCreateFolder = (folderName, parentDirectoryId) => {
@@ -189,16 +268,54 @@ export default function Workspace() {
     setSelectedDirectory(newFolder.id);
   };
 
-  const handleUploadDatasets = (files) => {
+  const handleRequestRenameFile = (file) => {
+    const dotIndex = file.name.lastIndexOf(".");
+    const hasExtension = dotIndex > 0;
+
+    setItemToRename({
+      ...file,
+      kind: "file",
+      displayName: hasExtension ? file.name.slice(0, dotIndex) : file.name,
+      extension: hasExtension ? file.name.slice(dotIndex) : "",
+    });
+  };
+
+  const handleRequestDeleteFile = (file) => {
+    setItemToDelete({ ...file, kind: "file" });
+  };
+
+  const handleUploadDatasets = async (files) => {
     if (!selectedProject) return;
 
-    const uploadedDatasets = files.map((file) => ({
-      id: `${selectedProject.id}-${file.name}-${Date.now()}`,
-      name: file.name,
-      size: file.size,
-      type: file.type || "Unknown",
-      file,
-    }));
+    const userId = localStorage.getItem("user_id");
+
+    const uploadedDatasets = [];
+
+    for (const file of files) {
+      const formData = new FormData();
+
+      formData.append("project_id", selectedProject.id);
+      formData.append("user_id", userId);
+      formData.append("file", file);
+
+      const response = await fetch(
+        "http://127.0.0.1:8000/datasets/upload",
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const data = await response.json();
+
+      if (data.success) {
+        uploadedDatasets.push({
+          id: data.dataset.id,
+          name: data.dataset.name,
+          file_path: data.dataset.file_path,
+        });
+      }
+    }
 
     setDatasetsByProject((previous) => ({
       ...previous,
@@ -267,6 +384,18 @@ export default function Workspace() {
     setSelectedDirectory("none");
   };
 
+  const handleOutputCreated = (output) => {
+    if (!selectedProject) return;
+
+    setOutputsByProject((previous) => ({
+      ...previous,
+      [selectedProject.id]: [
+        output,
+        ...(previous[selectedProject.id] || []),
+      ],
+    }));
+  };
+
   return (
     <>
       <div className="matflow-shell">
@@ -284,7 +413,19 @@ export default function Workspace() {
             <div className="mini-logo">Hylos</div>
           </div>
 
-          <div className="user-circle">SA</div>
+          <div
+            className="user-circle"
+            onClick={() => {
+              if (!window.confirm("Logout?")) return;
+
+              localStorage.removeItem("user_id");
+              localStorage.removeItem("username");
+
+              window.location.href = "/auth";
+            }}
+          >
+            {localStorage.getItem("username")?.slice(0, 2).toUpperCase() || "SA"}
+          </div>
         </header>
 
         <div className="matflow-body">
@@ -305,6 +446,8 @@ export default function Workspace() {
             outputs={currentOutputs}
             onRenameFolder={handleOpenRenameFolder}
             onDeleteFolder={handleOpenDeleteFolder}
+            onRenameFile={handleRequestRenameFile}
+            onDeleteFile={handleRequestDeleteFile}
           />
 
           <main className="matflow-main">
@@ -331,7 +474,7 @@ export default function Workspace() {
             )}
 
             {selectedProject && selectedDirectory === "project_root" && (
-              <HylosInputPanel />
+              <HylosInputPanel onOutputCreated={handleOutputCreated} />
             )}
           </main>
         </div>
@@ -369,6 +512,7 @@ export default function Workspace() {
         isOpen={showProjectsModal}
         onClose={() => setShowProjectsModal(false)}
         projects={projects}
+        onProjectSelect={handleProjectSelect}
         onShowProjectInfo={handleShowProjectInfo}
         onEditProject={handleOpenEditProject}
         onRequestDeleteProject={handleOpenDeleteProject}
@@ -385,16 +529,22 @@ export default function Workspace() {
       />
 
       <RenameItemModal
-        isOpen={Boolean(renameItem)}
-        item={renameItem}
-        onClose={() => setRenameItem(null)}
+        isOpen={Boolean(renameItem || itemToRename)}
+        item={renameItem || itemToRename}
+        onClose={() => {
+          setRenameItem(null);
+          setItemToRename(null);
+        }}
         onRename={handleRenameItem}
       />
 
       <DeleteItemModal
-        isOpen={Boolean(deleteItem)}
-        item={deleteItem}
-        onClose={() => setDeleteItem(null)}
+        isOpen={Boolean(deleteItem || itemToDelete)}
+        item={deleteItem || itemToDelete}
+        onClose={() => {
+          setDeleteItem(null);
+          setItemToDelete(null);
+        }}
         onDelete={handleDeleteItem}
       />
     </>

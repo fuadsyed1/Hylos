@@ -4,6 +4,7 @@ import Home from "./pages/Home";
 import Workspace from "./pages/Workspace";
 import Documentation from "./pages/Documentation";
 import Experiments from "./pages/Experiments";
+import AuthPage from "./pages/AuthPage";
 
 function App() {
   return (
@@ -13,6 +14,7 @@ function App() {
         <Route path="/workspace" element={<Workspace />} />
         <Route path="/documentation" element={<Documentation />} />
         <Route path="/experiments" element={<Experiments />} />
+        <Route path="/auth" element={<AuthPage />} />
       </Routes>
     </BrowserRouter>
   );

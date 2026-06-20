@@ -10,7 +10,9 @@ export default function RenameItemModal({
   const [name, setName] = useState("");
 
   useEffect(() => {
-    if (item) setName(item.name || "");
+    if (!item) return;
+
+    setName(item.displayName || item.name || "");
   }, [item]);
 
   if (!isOpen || !item) return null;

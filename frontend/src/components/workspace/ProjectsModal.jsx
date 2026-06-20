@@ -5,6 +5,7 @@ export default function ProjectsModal({
   isOpen,
   onClose,
   projects,
+  onProjectSelect,
   onShowProjectInfo,
   onEditProject,
   onRequestDeleteProject,
@@ -65,7 +66,10 @@ export default function ProjectsModal({
           ) : (
             filteredProjects.map((project) => (
               <div className="project-list-row" key={project.id}>
-                <div className="project-list-left">
+                <div 
+                  className="project-list-left"
+                  onClick={() => onProjectSelect(project)}
+                >
                   <div className="project-folder-icon">
                     <Folder size={18} />
                   </div>

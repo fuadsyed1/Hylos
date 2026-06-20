@@ -1009,6 +1009,44 @@ a {
   color: #00897b;
 }
 
+.tree-file-node {
+  min-height: 30px;
+  padding: 5px 10px 5px 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #475569;
+  font-size: 13px;
+}
+
+.tree-file-node > svg {
+  color: #00897b;
+  flex-shrink: 0;
+}
+
+.tree-file-node > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tree-file-node .tree-menu-wrapper {
+  margin-left: auto;
+}
+
+.tree-file-node .tree-icon-button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid #dbe5ea;
+  border-radius: 8px;
+  background: white;
+  display: grid;
+  place-items: center;
+}
+
 .tree-file-row {
   min-height: 30px;
   padding: 5px 10px 5px 48px;
@@ -1223,4 +1261,55 @@ a {
   background: #fecaca !important;
   border-color: #fca5a5 !important;
   color: #b91c1c !important;
+}
+
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f5fbfb;
+}
+
+.auth-card {
+  width: 420px;
+  max-width: 92vw;
+  background: white;
+  border: 1px solid #dbe5ea;
+  border-radius: 16px;
+  padding: 34px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+}
+
+.auth-card h1 {
+  margin: 0 0 22px;
+  color: #06345c;
+}
+
+.auth-card input {
+  width: 100%;
+  height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+}
+
+.auth-card button {
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-radius: 9px;
+  background: #0f9f8f;
+  color: white;
+  font-weight: 800;
+  cursor: pointer;
+  margin-top: 6px;
+}
+
+.auth-card p {
+  text-align: center;
+  color: #00897b;
+  font-weight: 700;
+  cursor: pointer;
+  margin: 18px 0 0;
 }

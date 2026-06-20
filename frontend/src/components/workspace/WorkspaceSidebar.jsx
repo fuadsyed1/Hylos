@@ -18,6 +18,8 @@ export default function WorkspaceSidebar({
   projectTree,
   onRenameFolder,
   onDeleteFolder,
+  onRenameFile,
+  onDeleteFile,
 }) {
   const [folderName, setFolderName] = useState("");
   const [showFolderErrorModal, setShowFolderErrorModal] = useState(false);
@@ -55,6 +57,8 @@ export default function WorkspaceSidebar({
         onRenameFolder={onRenameFolder}
         onDeleteFolder={onDeleteFolder}
         projectTree={projectTree}
+        onRenameFile={onRenameFile}
+        onDeleteFile={onDeleteFile}
       />
 
       <div className="selected-directory">

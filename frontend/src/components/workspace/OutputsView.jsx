@@ -1,4 +1,4 @@
-import { Folder } from "lucide-react";
+import { FileText } from "lucide-react";
 
 export default function OutputsView({ outputs }) {
   return (
@@ -9,17 +9,20 @@ export default function OutputsView({ outputs }) {
 
         <div className="recent-projects">
           <div className="recent-header">
-            <h3>Generated Outputs</h3>
+            <h3>Generated Hylos Queries</h3>
           </div>
 
           {outputs.length === 0 ? (
-            <p>No outputs generated yet.</p>
+            <p>No Hylos queries generated yet.</p>
           ) : (
             <div className="dataset-list">
               {outputs.map((output) => (
                 <div className="dataset-row" key={output.id}>
-                  <Folder size={15} />
-                  <span>{output.name}</span>
+                  <FileText size={15} />
+                  <div>
+                    <span>{output.name}</span>
+                    <pre>{output.content}</pre>
+                  </div>
                 </div>
               ))}
             </div>

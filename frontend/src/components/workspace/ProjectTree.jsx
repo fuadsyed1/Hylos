@@ -11,6 +11,8 @@ export default function ProjectTree({
   onRequestDeleteProject,
   onRenameFolder,
   onDeleteFolder,
+  onRenameFile,
+  onDeleteFile,
   projectTree = [],
 }) {
   const fileInputRef = useRef(null);
@@ -75,6 +77,8 @@ export default function ProjectTree({
           onDirectorySelect={onDirectorySelect}
           onRenameFolder={onRenameFolder}
           onDeleteFolder={onDeleteFolder}
+          onRenameFile={onRenameFile}
+          onDeleteFile={onDeleteFile}
         />
       ))}
     </div>
