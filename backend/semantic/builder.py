@@ -23,6 +23,13 @@ def build_query(rule: str, slots: dict):
             "value": slots.get("constraint_value") or slots.get("value"),
         })
 
+    if "constraint_property_2" in slots:
+        query.constraints.append({
+            "property": slots.get("constraint_property_2"),
+            "operator": slots.get("constraint_operator_2"),
+            "value": slots.get("constraint_value_2"),
+        })
+
     if "property" in slots:
         query.preferences.append({
             "property": slots.get("property")

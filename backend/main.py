@@ -1,15 +1,16 @@
+import time
+
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from fastapi import UploadFile, File
-from pydantic import BaseModel
+
 from auth.auth_service import create_user, login_user
 from database.schema import create_tables
 from projects.project_service import create_project, get_projects_by_user
-from datasets.dataset_service import (
-    register_dataset,
-    get_datasets_by_project,
-)
+from datasets.dataset_service import register_dataset, get_datasets_by_project
+from syntax.nl_converter import convert_nl_to_hylos_input
+from pipeline.hylos_pipeline import run_hylos_pipeline
+from outputs.output_service import save_output
 
 
 app = FastAPI(title="Hylos Backend")
@@ -38,12 +39,11 @@ class ProjectCreateRequest(BaseModel):
     user_id: int
     name: str
 
-class DatasetListRequest(BaseModel):
-    project_id: int
-    user_id: int
 
 class HylosGenerateRequest(BaseModel):
     query: str
+    project_id: int
+    user_id: int
 
 
 @app.on_event("startup")
@@ -100,6 +100,37 @@ async def upload_dataset(
 
 @app.post("/hylos/generate")
 def generate_hylos(request: HylosGenerateRequest):
+    parsed = convert_nl_to_hylos_input(request.query)
+
+    if not parsed:
+        return {
+            "success": False,
+            "error": "Unable to parse query",
+        }
+
+    result = run_hylos_pipeline(
+        parsed["rule"],
+        parsed["slots"],
+        parsed["available_fields"],
+    )
+
+    if not result["success"]:
+        return {
+            "success": False,
+            "errors": result["validation"].errors,
+        }
+
+    output_name = f"hylos_query_{int(time.time())}"
+
+    saved_output = save_output(
+        request.project_id,
+        request.user_id,
+        output_name,
+        [{"hylos_query": result["hylos"]}],
+    )
+
     return {
-        "hylos_query": f'FIND design IN design_space WHERE intent = "{request.query}"'
+        "success": True,
+        "hylos_query": result["hylos"],
+        "output": saved_output.get("output"),
     }

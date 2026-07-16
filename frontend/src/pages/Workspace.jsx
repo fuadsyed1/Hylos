@@ -474,7 +474,10 @@ export default function Workspace() {
             )}
 
             {selectedProject && selectedDirectory === "project_root" && (
-              <HylosInputPanel onOutputCreated={handleOutputCreated} />
+              <HylosInputPanel
+                projectId={selectedProject.id}
+                onOutputCreated={handleOutputCreated}
+              />
             )}
           </main>
         </div>
