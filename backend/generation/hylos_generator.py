@@ -23,7 +23,12 @@ def generate_hylos(query):
         )
 
     for preference in query.preferences:
-        lines.append(f"PREFER {preference['property']}")
+        direction = preference.get("direction")
+        suffix = {
+            "highest": " HIGH",
+            "lowest": " LOW",
+        }.get(direction, "")
+        lines.append(f"PREFER {preference['property']}{suffix}")
 
     for condition in query.avoid_conditions:
         lines.append(f"AVOID {condition}")

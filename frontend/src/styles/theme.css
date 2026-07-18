@@ -1336,3 +1336,92 @@ a {
   cursor: pointer;
   margin: 18px 0 0;
 }
+
+.hylos-conversation {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 32px 48px 28px;
+  background: #f7fafc;
+}
+
+.hylos-empty-state {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: #64748b;
+}
+
+.hylos-empty-state h2 {
+  color: #06133d;
+  margin-bottom: 8px;
+}
+
+.hylos-message-row {
+  display: flex;
+  max-width: 900px;
+  margin: 0 auto 18px;
+}
+
+.hylos-message-row.user {
+  justify-content: flex-end;
+}
+
+.hylos-message-row.assistant {
+  justify-content: flex-start;
+}
+
+.hylos-message {
+  max-width: min(720px, 82%);
+  padding: 14px 17px;
+  border-radius: 18px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07);
+}
+
+.hylos-message-row.user .hylos-message {
+  background: #0f9f8f;
+  color: #ffffff;
+  border-bottom-right-radius: 5px;
+}
+
+.hylos-message-row.assistant .hylos-message {
+  background: #ffffff;
+  border: 1px solid #dbe5ee;
+  color: #172033;
+  border-bottom-left-radius: 5px;
+}
+
+.hylos-message.error {
+  background: #fff5f5;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.hylos-message.loading,
+.hylos-loading-message {
+  color: #64748b;
+  font-style: italic;
+}
+
+.hylos-message-role {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.hylos-message p,
+.hylos-message pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hylos-message pre {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1.55;
+}

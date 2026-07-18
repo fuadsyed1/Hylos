@@ -23,4 +23,9 @@ def validate_hylos_query(query):
         result.valid = False
         result.errors.append("Return count must be greater than 0")
 
+    for preference in query.preferences:
+        if preference.get("direction") not in {None, "highest", "lowest"}:
+            result.valid = False
+            result.errors.append("Unsupported preference direction")
+
     return result

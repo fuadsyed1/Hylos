@@ -1,229 +1,287 @@
-def base_slots():
-    return {
-        "design": "organic_dye",
-        "design_space": "organic_dye_molecules",
-        "k": 100,
-    }
+import re
 
 
-def convert_nl_to_hylos_input(nl_query: str):
-    text = nl_query.strip().lower()
+DEFAULT_TOP_K = 10
+ALLOWED_OPERATORS = {">", ">=", "<", "<=", "="}
+SUPPORTED_RULES = {
+    "basic_retrieval",
+    "hard_constraint",
+    "preference_ranking",
+    "full_hylos_query",
+}
 
-    if not text:
-        return None
+OPERATOR_PATTERNS = (
+    (r"\b(?:at\s+most|no\s+more\s+than)\b|<=", "<="),
+    (r"\b(?:at\s+least|no\s+less\s+than)\b|>=", ">="),
+    (r"\b(?:greater\s+than|above|more\s+than)\b|(?<!>)>(?!=)", ">"),
+    (r"\b(?:less\s+than|below|under)\b|(?<!<)<(?!=)", "<"),
+    (r"\b(?:equal\s+to|equals)\b|(?<![<>=])=(?!=)", "="),
+)
 
-    available_fields = [
-        "absorption",
-        "toxicity",
-        "stability",
+
+class NLConversionError(ValueError):
+    """Raised when a natural-language query cannot be grounded in its schema."""
+
+
+def normalize_field_reference(value: str) -> str:
+    return re.sub(r"[\W_]+", " ", value.casefold(), flags=re.UNICODE).strip()
+
+
+def _schema_columns(schema: dict):
+    if not isinstance(schema, dict):
+        raise NLConversionError("Dataset schema is missing or malformed")
+
+    columns = schema.get("columns")
+    if not isinstance(columns, list) or not columns:
+        raise NLConversionError("Dataset schema has no columns")
+
+    names = []
+    for column in columns:
+        if not isinstance(column, dict) or not isinstance(column.get("name"), str):
+            raise NLConversionError("Dataset schema contains a malformed column")
+        names.append(column["name"])
+
+    return names
+
+
+def _resolve_field(reference: str, column_names):
+    normalized_reference = normalize_field_reference(reference)
+
+    if not normalized_reference:
+        raise NLConversionError("A column reference is required")
+
+    matches = [
+        name
+        for name in column_names
+        if normalize_field_reference(name) == normalized_reference
     ]
 
-    if (
-        "using dye_database" in text
-        and "learn from previous_experiments" in text
-        and "target absorption greater than 700" in text
-        and "subject to toxicity less than 0.1" in text
-        and "prefer stability" in text
-        and "avoid expensive synthesis" in text
-        and "certify iso9001" in text
-        and "validate by dft" in text
-        and "budget 1000" in text
-        and "correct using retrain_model" in text
-    ):
-        slots = base_slots()
-        slots.update({
-            "knowledge_source": "dye_database",
-            "history_source": "previous_experiments",
-            "target_property": "absorption",
-            "target_operator": "greater than",
-            "target_value": "700",
-            "constraint_property": "toxicity",
-            "constraint_operator": "less than",
-            "constraint_value": "0.1",
-            "preference_property": "stability",
-            "condition": "expensive synthesis",
-            "certificate": "ISO9001",
-            "validator": "DFT",
-            "budget": 1000,
-            "policy": "retrain_model",
-        })
-        return {
-            "rule": "full_hylos_query",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    if not matches:
+        raise NLConversionError(f"Unknown column reference: {reference.strip()}")
 
-    if "validated by dft" in text and "correct using retrain_model" in text:
-        slots = base_slots()
-        slots.update({
-            "validator": "DFT",
-            "budget": 1000,
-            "policy": "retrain_model",
-        })
-        return {
-            "rule": "closed_loop_correction",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    if len(matches) > 1:
+        raise NLConversionError(f"Ambiguous column reference: {reference.strip()}")
 
-    if "validated by dft" in text and "budget 1000" in text:
-        slots = base_slots()
-        slots.update({
-            "validator": "DFT",
-            "budget": 1000,
-        })
-        return {
-            "rule": "validation",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    return matches[0]
 
-    if "certified by iso9001" in text:
-        slots = base_slots()
-        slots.update({
-            "certificate": "ISO9001",
-        })
-        return {
-            "rule": "certification",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
 
-    if "using dye_database" in text and "absorption greater than 700" in text:
-        slots = base_slots()
-        slots.update({
-            "knowledge_source": "dye_database",
-            "target_property": "absorption",
-            "target_operator": "greater than",
-            "target_value": "700",
-        })
-        return {
-            "rule": "knowledge_target",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+def normalize_structured_hylos_input(rule: str, slots: dict, schema: dict):
+    if rule not in SUPPORTED_RULES or not isinstance(slots, dict):
+        raise NLConversionError("Unsupported Hylos rule from model")
 
-    if "learn from previous_experiments" in text:
-        slots = base_slots()
-        slots.update({
-            "history_source": "previous_experiments",
-        })
-        return {
-            "rule": "learn_from_history",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    column_names = _schema_columns(schema)
+    design_space = schema.get("dataset_name")
+    if not isinstance(design_space, str) or not design_space.strip():
+        raise NLConversionError("Dataset schema is missing dataset_name")
 
-    if "using knowledge from dye_database" in text:
-        slots = base_slots()
-        slots.update({
-            "knowledge_source": "dye_database",
-        })
-        return {
-            "rule": "knowledge_guided",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    try:
+        k = int(slots.get("k", DEFAULT_TOP_K))
+    except (TypeError, ValueError) as exc:
+        raise NLConversionError("Top N must be a positive integer") from exc
+    if k <= 0:
+        raise NLConversionError("Top N must be a positive integer")
 
-    if "avoid expensive synthesis" in text:
-        slots = base_slots()
-        slots.update({
-            "condition": "expensive synthesis",
-        })
-        return {
-            "rule": "avoid_condition",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    constraint_name = slots.get("constraint_property")
+    preference_name = slots.get("preference_property") or slots.get("property")
+    has_constraint = constraint_name is not None
+    has_preference = preference_name is not None
 
-    if "absorption greater than 700" in text and "prefer stability" in text:
-        slots = base_slots()
-        slots.update({
-            "target_property": "absorption",
-            "target_operator": "greater than",
-            "target_value": "700",
-            "preference_property": "stability",
-        })
-        return {
-            "rule": "target_preference",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    expected_rule = (
+        "full_hylos_query" if has_constraint and has_preference
+        else "hard_constraint" if has_constraint
+        else "preference_ranking" if has_preference
+        else "basic_retrieval"
+    )
+    if rule != expected_rule:
+        raise NLConversionError("Model returned an inconsistent Hylos rule and slots")
 
-    if "prefer stability" in text:
-        slots = base_slots()
-        slots.update({
-            "property": "stability",
-        })
-        return {
-            "rule": "preference_ranking",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    normalized = {
+        "design": "candidates",
+        "design_space": design_space,
+        "k": k,
+    }
 
-    if "absorption greater than 700" in text and "toxicity less than 0.1" in text:
-        slots = base_slots()
-        slots.update({
-            "target_property": "absorption",
-            "target_operator": "greater than",
-            "target_value": "700",
-            "constraint_property": "toxicity",
-            "constraint_operator": "less than",
-            "constraint_value": "0.1",
+    if has_constraint:
+        operator = slots.get("constraint_operator")
+        value = slots.get("constraint_value")
+        if operator not in ALLOWED_OPERATORS:
+            raise NLConversionError("Model returned an unsupported comparison operator")
+        if value is None or isinstance(value, (dict, list)):
+            raise NLConversionError("Model returned an invalid comparison value")
+        normalized.update({
+            "constraint_property": _resolve_field(constraint_name, column_names),
+            "constraint_operator": operator,
+            "constraint_value": str(value),
         })
-        return {
-            "rule": "target_constraint",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
 
-    if "toxicity less than 0.1" in text and "stability greater than 80" in text:
-        slots = base_slots()
-        slots.update({
-            "constraint_property": "toxicity",
-            "constraint_operator": "less than",
-            "constraint_value": "0.1",
-            "constraint_property_2": "stability",
-            "constraint_operator_2": "greater than",
-            "constraint_value_2": "80",
-        })
-        return {
-            "rule": "multiple_hard_constraints",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    if has_preference:
+        direction = slots.get("preference_direction")
+        if direction not in {None, "highest", "lowest"}:
+            raise NLConversionError("Model returned an invalid preference direction")
+        exact_name = _resolve_field(preference_name, column_names)
+        key = "property" if rule == "preference_ranking" else "preference_property"
+        normalized[key] = exact_name
+        if direction:
+            normalized["preference_direction"] = direction
 
-    if "toxicity less than 0.1" in text:
-        slots = base_slots()
-        slots.update({
-            "constraint_property": "toxicity",
-            "constraint_operator": "less than",
-            "constraint_value": "0.1",
-        })
-        return {
-            "rule": "hard_constraint",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
+    return {"rule": rule, "slots": normalized}
 
-    if "absorption greater than 700" in text:
-        slots = base_slots()
-        slots.update({
-            "target_property": "absorption",
-            "target_operator": "greater than",
-            "target_value": "700",
-        })
-        return {
-            "rule": "target_property",
-            "slots": slots,
-            "available_fields": available_fields,
-        }
 
-    if "organic dye molecules" in text:
+def _extract_top_k(text: str) -> int:
+    match = re.search(r"\btop\s+(\d+)\b", text, flags=re.IGNORECASE)
+    return int(match.group(1)) if match else DEFAULT_TOP_K
+
+
+def _extract_preference(text: str, column_names):
+    patterns = (
+        (r"\bprefer\s+(highest|lowest)\s+(.+?)\s*[.!?]?\s*$", True),
+        (r"\brank\s+by\s+(.+?)\s*[.!?]?\s*$", False),
+    )
+
+    for pattern, has_direction in patterns:
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if not match:
+            continue
+
+        if has_direction:
+            direction = match.group(1).casefold()
+            reference = match.group(2)
+        else:
+            direction = None
+            reference = match.group(1)
+
         return {
-            "rule": "basic_retrieval",
-            "slots": base_slots(),
-            "available_fields": available_fields,
+            "property": _resolve_field(reference, column_names),
+            "direction": direction,
+            "start": match.start(),
         }
 
     return None
+
+
+def _find_operator(text: str):
+    matches = []
+
+    for pattern, operator in OPERATOR_PATTERNS:
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match:
+            matches.append((match.start(), match, operator))
+
+    if not matches:
+        return None
+
+    _, match, operator = min(matches, key=lambda item: item[0])
+    return match, operator
+
+
+def _extract_condition(text: str, column_names, preference):
+    comparison_text = text[:preference["start"]] if preference else text
+    operator_result = _find_operator(comparison_text)
+    if not operator_result:
+        return None
+
+    operator_match, operator = operator_result
+    field_prefix = text[:operator_match.start()]
+    condition_markers = list(
+        re.finditer(
+            r"\b(?:with|where|having|whose|subject\s+to)\b",
+            field_prefix,
+            flags=re.IGNORECASE,
+        )
+    )
+
+    if condition_markers:
+        field_reference = field_prefix[condition_markers[-1].end():]
+    else:
+        field_reference = re.sub(
+            r"^.*?\bcandidates?\b",
+            "",
+            field_prefix,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+
+    field_reference = re.sub(r"\b(?:the|a|an)\b", " ", field_reference)
+    field_reference = field_reference.strip(" ,:-")
+    property_name = _resolve_field(field_reference, column_names)
+
+    value_text = text[operator_match.end():]
+    if preference and preference["start"] > operator_match.end():
+        value_text = text[operator_match.end():preference["start"]]
+    value_text = re.sub(r"^\s*", "", value_text)
+    value_text = re.sub(r"\s+and\s*$", "", value_text, flags=re.IGNORECASE)
+
+    quoted_match = re.match(r'''(["'])(.*?)\1''', value_text)
+    numeric_match = re.match(
+        r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\b",
+        value_text,
+    )
+    bare_match = re.match(r"[^\s,;.!?]+", value_text)
+
+    if quoted_match:
+        value = quoted_match.group(2)
+    elif numeric_match:
+        value = numeric_match.group(0)
+    elif bare_match:
+        value = bare_match.group(0)
+    else:
+        raise NLConversionError(f"Missing comparison value for {property_name}")
+
+    return {
+        "property": property_name,
+        "operator": operator,
+        "value": value,
+    }
+
+
+def convert_nl_to_hylos_input(nl_query: str, schema: dict):
+    text = nl_query.strip()
+    if not text:
+        raise NLConversionError("Query cannot be empty")
+
+    column_names = _schema_columns(schema)
+    design_space = schema.get("dataset_name")
+    if not isinstance(design_space, str) or not design_space.strip():
+        raise NLConversionError("Dataset schema is missing dataset_name")
+
+    preference = _extract_preference(text, column_names)
+    condition = _extract_condition(text, column_names, preference)
+
+    slots = {
+        "design": "candidates",
+        "design_space": design_space,
+        "k": _extract_top_k(text),
+    }
+
+    if condition:
+        slots.update({
+            "constraint_property": condition["property"],
+            "constraint_operator": condition["operator"],
+            "constraint_value": condition["value"],
+        })
+
+    if preference:
+        slots["preference_property"] = preference["property"]
+        if preference["direction"]:
+            slots["preference_direction"] = preference["direction"]
+
+    if condition and preference:
+        rule = "full_hylos_query"
+    elif condition:
+        rule = "hard_constraint"
+    elif preference:
+        rule = "preference_ranking"
+        slots["property"] = slots.pop("preference_property")
+    else:
+        if not re.search(
+            r"\b(?:show|find|list|return)\b.*\bcandidates?\b",
+            text,
+            flags=re.IGNORECASE,
+        ):
+            raise NLConversionError("Unsupported request")
+        rule = "basic_retrieval"
+
+    return {
+        "rule": rule,
+        "slots": slots,
+    }

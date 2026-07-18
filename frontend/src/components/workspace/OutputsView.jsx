@@ -1,6 +1,6 @@
 import { FileText } from "lucide-react";
 
-export default function OutputsView({ outputs }) {
+export default function OutputsView({ outputs, error }) {
   return (
     <section className="workspace-home">
       <div className="get-started">
@@ -12,7 +12,9 @@ export default function OutputsView({ outputs }) {
             <h3>Generated Hylos Queries</h3>
           </div>
 
-          {outputs.length === 0 ? (
+          {error ? (
+            <p className="workspace-error">{error}</p>
+          ) : outputs.length === 0 ? (
             <p>No Hylos queries generated yet.</p>
           ) : (
             <div className="dataset-list">

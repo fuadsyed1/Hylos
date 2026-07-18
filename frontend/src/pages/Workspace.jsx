@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import CreateProjectModal from "../components/workspace/CreateProjectModal";
 import EditProjectModal from "../components/workspace/EditProjectModal";
 import DeleteProjectModal from "../components/workspace/DeleteProjectModal";
@@ -24,11 +25,7 @@ import {
 
 export default function Workspace() {
   const userId = localStorage.getItem("user_id");
-
-  if (!userId) {
-    window.location.href = "/auth";
-    return null;
-  }
+  const navigate = useNavigate();
   const datasetInputRef = useRef(null);
 
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
@@ -42,6 +39,7 @@ export default function Workspace() {
 
   const [datasetsByProject, setDatasetsByProject] = useState({});
   const [outputsByProject, setOutputsByProject] = useState({});
+  const [outputErrorsByProject, setOutputErrorsByProject] = useState({});
   const [projectTreeByProject, setProjectTreeByProject] = useState({});
 
   const [showDeleteProjectModal, setShowDeleteProjectModal] = useState(false);
@@ -57,6 +55,11 @@ export default function Workspace() {
   const [itemToDelete, setItemToDelete] = useState(null);
 
   useEffect(() => {
+    if (!userId) {
+      navigate("/auth");
+      return;
+    }
+
     fetch(`http://127.0.0.1:8000/projects/${userId}`)
       .then((response) => response.json())
       .then((data) => {
@@ -67,7 +70,9 @@ export default function Workspace() {
       .catch((error) => {
         console.error(error);
       });
-  }, []);
+  }, [navigate, userId]);
+
+  if (!userId) return null;
 
   const currentTree = selectedProject
     ? projectTreeByProject[selectedProject.id] || []
@@ -80,6 +85,10 @@ export default function Workspace() {
   const currentOutputs = selectedProject
     ? outputsByProject[selectedProject.id] || []
     : [];
+
+  const currentOutputError = selectedProject
+    ? outputErrorsByProject[selectedProject.id] || ""
+    : "";
 
   const handleCreateProject = (project) => {
     setProjects((previous) => [...previous, project]);
@@ -100,16 +109,34 @@ export default function Workspace() {
 
     const userId = localStorage.getItem("user_id");
 
-    const response = await fetch(
-      `http://127.0.0.1:8000/datasets/${project.id}/${userId}`
-    );
+    const [datasetResponse, outputData] = await Promise.all([
+      fetch(`http://127.0.0.1:8000/datasets/${project.id}/${userId}`),
+      fetch(`http://127.0.0.1:8000/outputs/${project.id}/${userId}`)
+        .then((response) => response.json())
+        .catch(() => ({
+          success: false,
+          error: "Network failure while loading saved outputs.",
+        })),
+    ]);
 
-    const data = await response.json();
+    const data = await datasetResponse.json();
     const datasets = data.success ? data.datasets || [] : [];
+    const outputs = outputData.success ? outputData.outputs || [] : [];
 
     setDatasetsByProject((previous) => ({
       ...previous,
       [project.id]: datasets,
+    }));
+
+    setOutputsByProject((previous) => ({
+      ...previous,
+      [project.id]: outputs,
+    }));
+    setOutputErrorsByProject((previous) => ({
+      ...previous,
+      [project.id]: outputData.success
+        ? ""
+        : outputData.error || "Could not load saved outputs.",
     }));
 
     setProjectTreeByProject((previous) => ({
@@ -387,12 +414,19 @@ export default function Workspace() {
   const handleOutputCreated = (output) => {
     if (!selectedProject) return;
 
-    setOutputsByProject((previous) => ({
+    setOutputsByProject((previous) => {
+      const existing = previous[selectedProject.id] || [];
+      return {
+        ...previous,
+        [selectedProject.id]: [
+          output,
+          ...existing.filter((item) => item.id !== output.id),
+        ],
+      };
+    });
+    setOutputErrorsByProject((previous) => ({
       ...previous,
-      [selectedProject.id]: [
-        output,
-        ...(previous[selectedProject.id] || []),
-      ],
+      [selectedProject.id]: "",
     }));
   };
 
@@ -470,7 +504,10 @@ export default function Workspace() {
             )}
 
             {selectedProject && selectedDirectory === "outputs" && (
-              <OutputsView outputs={currentOutputs} />
+              <OutputsView
+                outputs={currentOutputs}
+                error={currentOutputError}
+              />
             )}
 
             {selectedProject && selectedDirectory === "project_root" && (

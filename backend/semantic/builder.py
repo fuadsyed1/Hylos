@@ -32,12 +32,14 @@ def build_query(rule: str, slots: dict):
 
     if "property" in slots:
         query.preferences.append({
-            "property": slots.get("property")
+            "property": slots.get("property"),
+            "direction": slots.get("preference_direction"),
         })
 
     if "preference_property" in slots:
         query.preferences.append({
-            "property": slots.get("preference_property")
+            "property": slots.get("preference_property"),
+            "direction": slots.get("preference_direction"),
         })
 
     if "condition" in slots:

@@ -1,3 +1,5 @@
+import pytest
+
 from pipeline.hylos_pipeline import run_hylos_pipeline
 
 
@@ -114,6 +116,44 @@ def test_preference_ranking():
 
     assert result["success"] is True
     assert "PREFER Aromatic Atom Count" in result["hylos"]
+
+
+@pytest.mark.parametrize(
+    ("direction", "keyword"),
+    [("highest", "HIGH"), ("lowest", "LOW")],
+)
+def test_preference_ranking_preserves_direction(direction, keyword):
+    result = run_hylos_pipeline(
+        "preference_ranking",
+        {
+            "design": "candidate",
+            "design_space": "arbitrary_records",
+            "property": "Aromatic Atom Count",
+            "preference_direction": direction,
+            "k": "10",
+        },
+        FIELDS,
+    )
+
+    assert result["success"] is True
+    assert f"PREFER Aromatic Atom Count {keyword}" in result["hylos"]
+
+
+def test_invalid_preference_direction_is_rejected():
+    result = run_hylos_pipeline(
+        "preference_ranking",
+        {
+            "design": "candidate",
+            "design_space": "arbitrary_records",
+            "property": "Aromatic Atom Count",
+            "preference_direction": "sideways",
+            "k": "10",
+        },
+        FIELDS,
+    )
+
+    assert result["success"] is False
+    assert result["validation"].errors == ["Unsupported preference direction"]
 
 
 def test_target_preference():

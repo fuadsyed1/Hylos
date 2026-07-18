@@ -48,13 +48,22 @@ def save_output(project_id: int, user_id: int, output_name: str, table_data: lis
 
         output_id = cursor.lastrowid
 
+        cursor.execute(
+            "SELECT created_at FROM outputs WHERE id = ?",
+            (output_id,),
+        )
+        created_at = cursor.fetchone()["created_at"]
+
         return {
             "success": True,
             "output": {
                 "id": output_id,
                 "project_id": project_id,
-                "name": output_name,
-                "file_path": str(output_file)
+                "name": f"{output_name}.json",
+                "file_path": str(output_file),
+                "content": table_data[0].get("hylos_query", "") if table_data else "",
+                "created_at": created_at,
+                "type": "hylos_query",
             }
         }
 
@@ -87,14 +96,48 @@ def get_outputs_by_project(project_id: int, user_id: int):
         SELECT *
         FROM outputs
         WHERE project_id = ?
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         """,
         (project_id,)
     )
 
-    outputs = [dict(row) for row in cursor.fetchall()]
-
+    rows = [dict(row) for row in cursor.fetchall()]
     conn.close()
+
+    outputs = []
+    for row in rows:
+        output_path = Path(row["file_path"] or "")
+        if not output_path.is_file():
+            return {
+                "success": False,
+                "error": f"Saved output file is missing: {row['name']}.json",
+            }
+        try:
+            payload = json.loads(output_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {
+                "success": False,
+                "error": f"Saved output file is malformed: {row['name']}.json",
+            }
+        if (
+            not isinstance(payload, list)
+            or not payload
+            or not isinstance(payload[0], dict)
+            or not isinstance(payload[0].get("hylos_query"), str)
+        ):
+            return {
+                "success": False,
+                "error": f"Saved output file is malformed: {row['name']}.json",
+            }
+        outputs.append({
+            "id": row["id"],
+            "project_id": row["project_id"],
+            "name": f"{row['name']}.json",
+            "file_path": row["file_path"],
+            "content": payload[0]["hylos_query"],
+            "created_at": row["created_at"],
+            "type": "hylos_query",
+        })
 
     return {
         "success": True,
