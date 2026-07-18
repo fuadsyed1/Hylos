@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
-
-const API_URL = "http://localhost:8000";
+import { API_BASE_URL } from "../../api";
 
 export default function HylosInputPanel({ projectId, onOutputCreated }) {
   const [query, setQuery] = useState("");
@@ -9,8 +8,6 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const endRef = useRef(null);
-
-  const userId = Number(localStorage.getItem("user_id"));
 
   useEffect(() => {
     let cancelled = false;
@@ -20,7 +17,7 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
       setMessages([]);
       try {
         const response = await fetch(
-          `${API_URL}/conversation/${projectId}/${userId}/messages`
+          `${API_BASE_URL}/conversation/${projectId}/messages`
         );
         const data = await response.json();
         if (cancelled) return;
@@ -48,11 +45,11 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
       }
     };
 
-    if (projectId && userId) loadMessages();
+    if (projectId) loadMessages();
     return () => {
       cancelled = true;
     };
-  }, [projectId, userId]);
+  }, [projectId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -83,10 +80,10 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/hylos/generate`, {
+      const response = await fetch(`${API_BASE_URL}/hylos/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: text, project_id: projectId, user_id: userId }),
+        body: JSON.stringify({ query: text, project_id: projectId }),
       });
       const data = await response.json();
       const persisted = data.messages || [];

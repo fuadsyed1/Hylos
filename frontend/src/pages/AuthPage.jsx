@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../api";
 
 export default function AuthPage() {
   const navigate = useNavigate();
@@ -18,7 +17,7 @@ export default function AuthPage() {
         ? { username, password }
         : { username, email, password };
 
-    const response = await fetch(`${API_URL}${endpoint}`, {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

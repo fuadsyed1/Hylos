@@ -47,6 +47,7 @@ def setup_endpoint_context(tmp_path, monkeypatch, with_dataset=True):
 
     monkeypatch.setattr(dataset_service, "get_connection", connect)
     monkeypatch.setattr(message_service, "get_connection", connect)
+    monkeypatch.setattr(backend_main, "get_default_user", lambda: {"id": 91})
     monkeypatch.setenv("LLM_ENABLED", "false")
 
     if with_dataset:
@@ -69,7 +70,6 @@ def request():
             "and prefer highest long term stability"
         ),
         project_id=73,
-        user_id=91,
     )
 
 

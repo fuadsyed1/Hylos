@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../api";
 import CreateProjectModal from "../components/workspace/CreateProjectModal";
 import EditProjectModal from "../components/workspace/EditProjectModal";
 import DeleteProjectModal from "../components/workspace/DeleteProjectModal";
@@ -24,8 +24,6 @@ import {
 } from "../components/workspace/tree/treeUtils";
 
 export default function Workspace() {
-  const userId = localStorage.getItem("user_id");
-  const navigate = useNavigate();
   const datasetInputRef = useRef(null);
 
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
@@ -55,12 +53,7 @@ export default function Workspace() {
   const [itemToDelete, setItemToDelete] = useState(null);
 
   useEffect(() => {
-    if (!userId) {
-      navigate("/auth");
-      return;
-    }
-
-    fetch(`http://127.0.0.1:8000/projects/${userId}`)
+    fetch(`${API_BASE_URL}/projects`)
       .then((response) => response.json())
       .then((data) => {
         if (!data.success) return;
@@ -70,9 +63,7 @@ export default function Workspace() {
       .catch((error) => {
         console.error(error);
       });
-  }, [navigate, userId]);
-
-  if (!userId) return null;
+  }, []);
 
   const currentTree = selectedProject
     ? projectTreeByProject[selectedProject.id] || []
@@ -107,11 +98,9 @@ export default function Workspace() {
     setSelectedProject(project);
     setSelectedDirectory("project_root");
 
-    const userId = localStorage.getItem("user_id");
-
     const [datasetResponse, outputData] = await Promise.all([
-      fetch(`http://127.0.0.1:8000/datasets/${project.id}/${userId}`),
-      fetch(`http://127.0.0.1:8000/outputs/${project.id}/${userId}`)
+      fetch(`${API_BASE_URL}/datasets/${project.id}`),
+      fetch(`${API_BASE_URL}/outputs/${project.id}`)
         .then((response) => response.json())
         .catch(() => ({
           success: false,
@@ -314,19 +303,16 @@ export default function Workspace() {
   const handleUploadDatasets = async (files) => {
     if (!selectedProject) return;
 
-    const userId = localStorage.getItem("user_id");
-
     const uploadedDatasets = [];
 
     for (const file of files) {
       const formData = new FormData();
 
       formData.append("project_id", selectedProject.id);
-      formData.append("user_id", userId);
       formData.append("file", file);
 
       const response = await fetch(
-        "http://127.0.0.1:8000/datasets/upload",
+        `${API_BASE_URL}/datasets/upload`,
         {
           method: "POST",
           body: formData,
@@ -447,19 +433,7 @@ export default function Workspace() {
             <div className="mini-logo">Hylos</div>
           </div>
 
-          <div
-            className="user-circle"
-            onClick={() => {
-              if (!window.confirm("Logout?")) return;
-
-              localStorage.removeItem("user_id");
-              localStorage.removeItem("username");
-
-              window.location.href = "/auth";
-            }}
-          >
-            {localStorage.getItem("username")?.slice(0, 2).toUpperCase() || "SA"}
-          </div>
+          <div className="user-circle" aria-label="Development user">TU</div>
         </header>
 
         <div className="matflow-body">

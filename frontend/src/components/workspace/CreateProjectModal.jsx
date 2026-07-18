@@ -1,6 +1,6 @@
 import { useState } from "react";
-const API_URL = "http://127.0.0.1:8000";
 import { Folder, X, Plus } from "lucide-react";
+import { API_BASE_URL } from "../../api";
 
 export default function CreateProjectModal({
   isOpen,
@@ -27,20 +27,12 @@ export default function CreateProjectModal({
 
     if (!name) return;
 
-    const userId = localStorage.getItem("user_id");
-
-    if (!userId) {
-      alert("No user logged in");
-      return;
-    }
-
-    const response = await fetch(`${API_URL}/projects`, {
+    const response = await fetch(`${API_BASE_URL}/projects`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        user_id: Number(userId),
         name,
       }),
     });

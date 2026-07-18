@@ -19,7 +19,7 @@ export default function Home() {
           </p>
 
           <div className="hero-actions">
-            <a href="/auth" className="primary-btn">
+            <a href="/workspace" className="primary-btn">
               Launch Workspace
             </a>
             <a href="/documentation" className="secondary-btn">
