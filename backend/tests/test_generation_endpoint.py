@@ -101,7 +101,9 @@ def test_successful_endpoint_conversation_flow_and_output_save(tmp_path, monkeyp
     assert response["hylos_query"] == expected
     assert [message["role"] for message in response["messages"]] == ["user", "assistant"]
     assert response["messages"][1]["message_type"] == "hylos_query"
-    assert output_calls == [[{"hylos_query": expected}]]
+    assert output_calls[0]["hylos_query"] == expected
+    assert output_calls[0]["result"]["matched_count"] == 1
+    assert output_calls[0]["result"]["returned_count"] == 1
     assert response["conversion_source"] == "deterministic"
     assert len(message_service.get_messages(73, 91)["messages"]) == 2
 

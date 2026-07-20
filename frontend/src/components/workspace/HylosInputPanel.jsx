@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { API_BASE_URL } from "../../api";
+import ResultTable from "./ResultTable";
 
-export default function HylosInputPanel({ projectId, onOutputCreated }) {
+export default function HylosInputPanel({ projectId, onOutputCreated, outputs = [] }) {
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -86,7 +87,11 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
         body: JSON.stringify({ query: text, project_id: projectId }),
       });
       const data = await response.json();
-      const persisted = data.messages || [];
+      const persisted = (data.messages || []).map((message) => (
+        message.id === data.messages?.[1]?.id
+          ? { ...message, result: data.execution }
+          : message
+      ));
 
       setMessages((previous) => {
         const settled = previous.filter(
@@ -109,6 +114,7 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
           content: data.output?.content || data.hylos_query,
           file_path: data.output?.file_path,
           created_at: data.output?.created_at || new Date().toISOString(),
+          result: data.output?.result || data.execution,
         });
       }
     } catch {
@@ -137,20 +143,27 @@ export default function HylosInputPanel({ projectId, onOutputCreated }) {
 
         {loadingHistory && <div className="hylos-loading-message">Loading conversation...</div>}
 
-        {messages.map((message) => (
+        {messages.map((message) => {
+          const savedResult = outputs.find((output) => output.id === message.output_id)?.result;
+          const execution = message.result || savedResult;
+          return (
           <div key={message.id} className={`hylos-message-row ${message.role}`}>
             <div className={`hylos-message ${message.message_type}`}>
               <span className="hylos-message-role">
                 {message.role === "user" ? "You" : "Hylos"}
               </span>
               {message.message_type === "hylos_query" ? (
-                <pre>{message.content}</pre>
+                <>
+                  <pre>{message.content}</pre>
+                  <ResultTable result={execution} showQuery={false} />
+                </>
               ) : (
                 <p>{message.content}</p>
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
         <div ref={endRef} />
       </div>
 

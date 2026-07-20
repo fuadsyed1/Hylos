@@ -488,6 +488,7 @@ export default function Workspace() {
               <HylosInputPanel
                 projectId={selectedProject.id}
                 onOutputCreated={handleOutputCreated}
+                outputs={currentOutputs}
               />
             )}
           </main>

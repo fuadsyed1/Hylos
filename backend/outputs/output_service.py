@@ -5,7 +5,15 @@ from database.connection import get_connection
 from projects.project_service import get_project_by_id
 
 
-def save_output(project_id: int, user_id: int, output_name: str, table_data: list):
+def _read_output_payload(payload):
+    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+        return payload[0]
+    if isinstance(payload, dict):
+        return payload
+    return None
+
+
+def save_output(project_id: int, user_id: int, output_name: str, table_data):
     project = get_project_by_id(project_id, user_id)
 
     if not project:
@@ -61,7 +69,8 @@ def save_output(project_id: int, user_id: int, output_name: str, table_data: lis
                 "project_id": project_id,
                 "name": f"{output_name}.json",
                 "file_path": str(output_file),
-                "content": table_data[0].get("hylos_query", "") if table_data else "",
+                "content": (_read_output_payload(table_data) or {}).get("hylos_query", ""),
+                "result": (_read_output_payload(table_data) or {}).get("result"),
                 "created_at": created_at,
                 "type": "hylos_query",
             }
@@ -119,12 +128,8 @@ def get_outputs_by_project(project_id: int, user_id: int):
                 "success": False,
                 "error": f"Saved output file is malformed: {row['name']}.json",
             }
-        if (
-            not isinstance(payload, list)
-            or not payload
-            or not isinstance(payload[0], dict)
-            or not isinstance(payload[0].get("hylos_query"), str)
-        ):
+        output_payload = _read_output_payload(payload)
+        if not output_payload or not isinstance(output_payload.get("hylos_query"), str):
             return {
                 "success": False,
                 "error": f"Saved output file is malformed: {row['name']}.json",
@@ -134,7 +139,8 @@ def get_outputs_by_project(project_id: int, user_id: int):
             "project_id": row["project_id"],
             "name": f"{row['name']}.json",
             "file_path": row["file_path"],
-            "content": payload[0]["hylos_query"],
+            "content": output_payload["hylos_query"],
+            "result": output_payload.get("result"),
             "created_at": row["created_at"],
             "type": "hylos_query",
         })

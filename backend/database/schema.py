@@ -98,5 +98,11 @@ def create_tables():
     ON messages (project_id, user_id, created_at, id)
     """)
 
+    message_columns = {
+        row["name"] for row in cursor.execute("PRAGMA table_info(messages)").fetchall()
+    }
+    if "output_id" not in message_columns:
+        cursor.execute("ALTER TABLE messages ADD COLUMN output_id INTEGER")
+
     conn.commit()
     conn.close()

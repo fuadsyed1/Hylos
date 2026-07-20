@@ -1421,6 +1421,45 @@ a {
   overflow-wrap: anywhere;
 }
 
+.hylos-result {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.hylos-result-query {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+
+.hylos-result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.hylos-result-header h3,
+.hylos-result-header span {
+  margin: 0;
+  font-size: 14px;
+}
+
+.hylos-result-header span { color: #6b7280; }
+
+.hylos-result-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.hylos-result table { width: 100%; min-width: max-content; border-collapse: collapse; }
+.hylos-result th { position: sticky; top: 0; background: #f3f4f6; z-index: 1; }
+.hylos-result th, .hylos-result td { padding: 10px 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
+.hylos-result tbody tr:last-child td { border-bottom: 0; }
+.hylos-result-empty { margin: 0; padding: 16px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; color: #6b7280; }
+
 .hylos-message pre {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   line-height: 1.55;

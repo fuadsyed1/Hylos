@@ -10,7 +10,7 @@ def _format_message(row):
     return dict(row) if row else None
 
 
-def save_message(project_id, user_id, role, content, message_type):
+def save_message(project_id, user_id, role, content, message_type, output_id=None):
     if role not in ROLES or message_type not in MESSAGE_TYPES or not content:
         return {"success": False, "error": "Invalid conversation message"}
     if not get_project_by_id(project_id, user_id):
@@ -19,13 +19,23 @@ def save_message(project_id, user_id, role, content, message_type):
     conn = get_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute(
-            """
-            INSERT INTO messages (project_id, user_id, role, content, message_type)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (project_id, user_id, role, content, message_type),
-        )
+        columns = {row["name"] for row in cursor.execute("PRAGMA table_info(messages)")}
+        if output_id is not None and "output_id" in columns:
+            cursor.execute(
+                """
+                INSERT INTO messages (project_id, user_id, role, content, message_type, output_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (project_id, user_id, role, content, message_type, output_id),
+            )
+        else:
+            cursor.execute(
+                """
+                INSERT INTO messages (project_id, user_id, role, content, message_type)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (project_id, user_id, role, content, message_type),
+            )
         message_id = cursor.lastrowid
         conn.commit()
         cursor.execute("SELECT * FROM messages WHERE id = ?", (message_id,))

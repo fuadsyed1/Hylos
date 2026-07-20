@@ -19,6 +19,7 @@ from syntax.conversion_service import convert_query
 from syntax.nl_converter import NLConversionError
 from pipeline.hylos_pipeline import run_hylos_pipeline
 from outputs.output_service import get_outputs_by_project, save_output
+from execution.csv_executor import CSVExecutionError, execute_hylos_query
 
 
 app = FastAPI(title="Hylos Backend")
@@ -191,13 +192,21 @@ def generate_hylos(request: HylosGenerateRequest):
             conversion.source,
         )
 
+    try:
+        execution = execute_hylos_query(result["query"], dataset_result["dataset"])
+    except CSVExecutionError as error:
+        return fail(f"Hylos execution failed: {error}", conversion.source)
+
     output_name = f"hylos_query_{int(time.time())}"
 
     saved_output = save_output(
         request.project_id,
         user_id,
         output_name,
-        [{"hylos_query": result["hylos"]}],
+        {
+            "hylos_query": result["hylos"],
+            "result": execution,
+        },
     )
 
     if not saved_output.get("success"):
@@ -209,6 +218,7 @@ def generate_hylos(request: HylosGenerateRequest):
         "assistant",
         result["hylos"],
         "hylos_query",
+        output_id=saved_output["output"]["id"],
     )
     if not assistant_result["success"]:
         return {
@@ -221,6 +231,8 @@ def generate_hylos(request: HylosGenerateRequest):
         "success": True,
         "hylos_query": result["hylos"],
         "output": saved_output.get("output"),
+        "execution": execution,
+        "result": execution,
         "messages": [user_message, assistant_result["message"]],
         "conversion_source": conversion.source,
     }
