@@ -104,3 +104,25 @@ def test_ambiguous_or_unsupported_request_returns_only_null(tmp_path, monkeypatc
         )
     )
     assert response == {"hylos_query": None}
+
+
+def test_endpoint_uses_generation_only_resources_without_executing_a_workflow(tmp_path, monkeypatch):
+    setup_endpoint_context(tmp_path, monkeypatch)
+
+    response = backend_main.generate_hylos(
+        backend_main.HylosGenerateRequest(
+            query=(
+                "Generate candidates using knowledge dye optics rules. "
+                "Validate by RDKit and DFT budget 0. "
+                "Return top 2 candidates and explain motif contributions."
+            ),
+            project_id=73,
+        )
+    )
+
+    assert response == {"hylos_query": (
+        "DESIGN candidates\nIN SPACE prototype_results\n"
+        "USING KNOWLEDGE dye_optics_rules\n"
+        "VALIDATE BY RDKit, DFT budget 0\n"
+        "RETURN top 2 candidates EXPLAIN motif_contributions"
+    )}

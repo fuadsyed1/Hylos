@@ -4,6 +4,7 @@ from syntax.hylos_language import (
     HylosLanguageError,
     NumericOperator,
     PreferenceDirection,
+    assert_round_trip,
     catalog_from_schema,
     natural_language_to_query,
     parse_query,
@@ -414,3 +415,94 @@ def test_bare_explicit_unknown_design_space_remains_rejected_at_clause_boundary(
         natural_language_to_query(
             "Generate candidates from imaginary records and return top 5.", records_catalog,
         )
+
+
+@pytest.mark.parametrize("text, attribute, expected", [
+    ("Generate candidates using knowledge dye_optics_rules.", "knowledge_sources", ("dye_optics_rules",)),
+    ("Generate candidates. Learn from matflow_dye_corpus.", "history_source", "matflow_dye_corpus"),
+    ("Generate candidates. Avoid training_set_duplicates.", "avoid_items", ("training_set_duplicates",)),
+    ("Generate candidates. If empty, intervene on latent_space budget 0.", "intervention_families", ("latent_space",)),
+    ("Generate candidates. Certify epsilon_target_fit, validity.", "certificates", ("epsilon_target_fit", "validity")),
+    ("Generate candidates. Validate by RDKit, ASKCOS budget 0.", "validators", ("RDKit", "ASKCOS")),
+    ("Generate candidates. Correct by closed_loop.", "correction_policy", "closed_loop"),
+    ("Generate candidates and explain motif_contributions.", "explanation_fields", ("motif_contributions",)),
+])
+def test_natural_language_extracts_each_generation_only_resource_clause(text, attribute, expected):
+    query = natural_language_to_query(text, catalog())
+
+    assert getattr(query, attribute) == expected
+    if attribute == "validators":
+        assert query.validation_budget == 0
+    if attribute == "intervention_families":
+        assert query.intervention_budget == 0
+
+
+def test_natural_language_resource_aliases_and_lists_preserve_catalog_order():
+    query = natural_language_to_query(
+        "Use dye optics rules and chemical validity rules. "
+        "Use the matflow dye corpus as training history. "
+        "Exclude training set duplicates. "
+        "If no candidates remain, intervene on latent_space and decoder. "
+        "Require certificates for validity and novelty. "
+        "Verify using RDKit and DFT with budget 20. "
+        "Use closed loop correction. Return top 7 candidates and explain motif contributions.",
+        catalog(),
+    )
+
+    assert query.knowledge_sources == ("dye_optics_rules", "chemical_validity_rules")
+    assert query.history_source == "matflow_dye_corpus"
+    assert query.avoid_items == ("training_set_duplicates",)
+    assert query.intervention_families == ("latent_space", "decoder")
+    assert query.certificates == ("validity", "novelty")
+    assert query.validators == ("RDKit", "DFT")
+    assert query.validation_budget == 20
+    assert query.correction_policy == "closed_loop"
+    assert query.explanation_fields == ("motif_contributions",)
+
+
+@pytest.mark.parametrize("text", [
+    "Generate candidates using knowledge imaginary_rules.",
+    "Generate candidates. Learn from imaginary_history.",
+    "Generate candidates. Avoid imaginary_duplicates.",
+    "Generate candidates. If empty, intervene on imaginary_family.",
+    "Generate candidates. Certify imaginary_certificate.",
+    "Generate candidates. Validate by imaginary_validator budget 1.",
+    "Generate candidates. Correct by imaginary_policy.",
+    "Generate candidates and explain imaginary_field.",
+])
+def test_natural_language_rejects_unknown_generation_only_resources(text):
+    with pytest.raises(HylosLanguageError, match="Unknown"):
+        natural_language_to_query(text, catalog())
+
+
+@pytest.mark.parametrize("text", [
+    "Generate candidates. Validate by RDKit.",
+    "Generate candidates. Validate by RDKit budget -1.",
+    "Generate candidates. Verify using RDKit with budget 1.5.",
+    "Generate candidates. Validate by RDKit budget +1.",
+    "Generate candidates. Validate by RDKit budget many.",
+    "Generate candidates. If empty, intervene on latent_space budget -1.",
+])
+def test_natural_language_rejects_invalid_generation_only_budgets(text):
+    with pytest.raises(HylosLanguageError):
+        natural_language_to_query(text, catalog())
+
+
+def test_full_authoritative_paper_query_is_generated_and_round_trips_without_execution():
+    query = natural_language_to_query(
+        "Design quantum_dye in the organic_dye_molecules space. "
+        "Apply knowledge from dye optics rules and chemical validity rules. "
+        "Use the matflow dye corpus as training history. "
+        "Target extinction_coefficient at least 150000. "
+        "Require chemical_validity equal to true and SCScore at most 3.0. "
+        "Prefer high aromaticity and high novelty_to_pubchem. "
+        "Exclude training set duplicates. "
+        "If no candidates remain, intervene on latent_space and decoder. "
+        "Require certificates for epsilon target fit, validity, novelty, and synthesizability. "
+        "Verify using RDKit and ASKCOS and DFT with budget 100. "
+        "Use closed loop correction. "
+        "Return top 100 candidates and explain motif contributions.",
+        paper_catalog(),
+    )
+
+    assert assert_round_trip(query, paper_catalog()) == GOLDEN

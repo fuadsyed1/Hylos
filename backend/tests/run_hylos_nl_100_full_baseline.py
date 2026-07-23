@@ -31,15 +31,20 @@ PROJECT_ID = 21
 SEPARATOR = "=" * 70
 
 
-def expected(*, targets=(), constraints=(), preferences=(), count=10) -> str:
+def expected(*, knowledge=(), targets=(), constraints=(), preferences=(), validators=(), validation_budget=None, explanation=(), count=10) -> str:
     lines = ["DESIGN candidates", "IN SPACE dye_compounds"]
+    if knowledge:
+        lines.append(f"USING KNOWLEDGE {', '.join(knowledge)}")
     if targets:
         lines.append(f"TARGET {', '.join(targets)}")
     if constraints:
         lines.append(f"SUBJECT TO {', '.join(constraints)}")
     if preferences:
         lines.append(f"PREFER {', '.join(preferences)}")
-    lines.append(f"RETURN top {count} candidates")
+    if validators:
+        lines.append(f"VALIDATE BY {', '.join(validators)} budget {validation_budget}")
+    explain = f" EXPLAIN {', '.join(explanation)}" if explanation else ""
+    lines.append(f"RETURN top {count} candidates{explain}")
     return "\n".join(lines)
 
 
@@ -138,8 +143,8 @@ def build_cases() -> list[dict[str, Any]]:
         ("PREFER HIGH", "Generate dye compounds. Prefer high Epsilon and return top 5.", expected(preferences=("Epsilon HIGH",), count=5)),
         ("PREFER LOW", "Generate dye compounds. Prefer low Epsilon and return top 5.", expected(preferences=("Epsilon LOW",), count=5)),
         ("PREFER NEAR", "Generate dye compounds. Prefer Epsilon near 50000 and return top 5.", expected(preferences=("Epsilon NEAR 50000",), count=5)),
-        ("VALIDATE BY BUDGET 0 (UNAVAILABLE RESOURCE)", "Generate dye compounds. Target Epsilon at least 50000, validate by RDKit budget 0, and return top 5.", None),
-        ("RETURN EXPLAIN (UNAVAILABLE RESOURCE)", "Generate dye compounds. Target Epsilon at least 50000, explain motif_contributions, and return top 5.", None),
+        ("VALIDATE BY BUDGET 0", "Generate dye compounds. Target Epsilon at least 50000, validate by RDKit budget 0, and return top 5.", expected(targets=("Epsilon >= 50000",), validators=("RDKit",), validation_budget=0, count=5)),
+        ("RETURN EXPLAIN", "Generate dye compounds. Target Epsilon at least 50000, explain motif_contributions, and return top 5.", expected(targets=("Epsilon >= 50000",), explanation=("motif_contributions",), count=5)),
     )
     for index, (label, text, output) in enumerate(focused, 1):
         cases.append(make_case(f"K{index:03d}", "FOCUSED", label, text, output, failure_layer="resource binding" if output is None else None))

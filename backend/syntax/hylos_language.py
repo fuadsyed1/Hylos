@@ -129,8 +129,7 @@ class HylosCatalog:
     explanation_fields: TypedRegistry
 
 
-PAPER_RESOURCES = {
-    "design_spaces": ("organic_dye_molecules",),
+GENERATION_ONLY_RESOURCES = {
     "knowledge_sources": ("dye_optics_rules", "chemical_validity_rules"),
     "history_sources": ("matflow_dye_corpus",),
     "avoidance_items": ("training_set_duplicates",),
@@ -140,6 +139,8 @@ PAPER_RESOURCES = {
     "correction_policies": ("closed_loop",),
     "explanation_fields": ("motif_contributions",),
 }
+
+PAPER_EXAMPLE_DESIGN_SPACES = ("organic_dye_molecules",)
 
 PAPER_PROPERTIES = (
     PropertyDefinition("extinction_coefficient", PropertySort.NUMERIC),
@@ -177,18 +178,20 @@ def catalog_from_schema(schema: dict, *, include_paper_examples: bool = False) -
         ))
     if include_paper_examples:
         properties.extend(PAPER_PROPERTIES)
-    resources = PAPER_RESOURCES if include_paper_examples else {key: () for key in PAPER_RESOURCES}
     return HylosCatalog(
-        TypedRegistry((dataset_name, *resources["design_spaces"])),
+        TypedRegistry((
+            dataset_name,
+            *(PAPER_EXAMPLE_DESIGN_SPACES if include_paper_examples else ()),
+        )),
         PropertyRegistry(properties),
-        TypedRegistry(resources["knowledge_sources"]),
-        TypedRegistry(resources["history_sources"]),
-        TypedRegistry(resources["avoidance_items"]),
-        TypedRegistry(resources["descriptor_families"]),
-        TypedRegistry(resources["certificates"]),
-        TypedRegistry(resources["validators"]),
-        TypedRegistry(resources["correction_policies"]),
-        TypedRegistry(resources["explanation_fields"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["knowledge_sources"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["history_sources"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["avoidance_items"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["descriptor_families"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["certificates"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["validators"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["correction_policies"]),
+        TypedRegistry(GENERATION_ONLY_RESOURCES["explanation_fields"]),
     )
 
 
@@ -465,6 +468,14 @@ def _parse_budget(raw: str, label: str) -> int:
     if not re.fullmatch(r"\d+", raw.strip()):
         raise HylosLanguageError(f"{label} must be a non-negative integer")
     return int(raw.strip())
+
+
+def _parse_nl_budget(raw: str, label: str) -> int:
+    """Accept sentence-final punctuation without weakening integer validation."""
+    cleaned = raw.strip()
+    if cleaned.endswith((".", ",", ";")) and len(cleaned) > 1 and cleaned[-2] != cleaned[-1]:
+        cleaned = cleaned[:-1]
+    return _parse_budget(cleaned, label)
 
 
 def _parse_numeric_expression(raw: str, catalog: HylosCatalog) -> NumericExpression:
@@ -806,7 +817,10 @@ def _find_properties(text: str, catalog: HylosCatalog) -> list[tuple[int, int, P
 
 
 def _nl_number(text: str) -> NumericValue:
-    return NumericValue.parse(text)
+    cleaned = text.strip()
+    if cleaned.endswith(".") and not cleaned.endswith(".."):
+        cleaned = cleaned[:-1]
+    return NumericValue.parse(cleaned)
 
 
 def _natural_property_pattern(name: str) -> str:
@@ -814,13 +828,15 @@ def _natural_property_pattern(name: str) -> str:
 
 
 def _nl_expression(text: str, prop: PropertyDefinition) -> NumericExpression | None:
+    if prop.sort is not PropertySort.NUMERIC:
+        return None
     property_pattern = _natural_property_pattern(prop.name)
-    between = re.search(property_pattern + r"\s+between\s+([^\s,.;]+)\s+and\s+([^\s,.;]+)", text, re.IGNORECASE)
+    between = re.search(property_pattern + r"\s+between\s+([^\s,;]+)\s+and\s+([^\s,;]+)", text, re.IGNORECASE)
     if between:
         return NumericExpression(prop, NumericOperator.BETWEEN, _nl_number(between.group(1)), _nl_number(between.group(2)))
-    patterns = ((r"(?:of\s+)?(?:at least|no less than|greater than or equal to|>=)\s*([^\s,.;]+)", NumericOperator.GREATER_EQUAL),
-                (r"(?:at most|no more than|less than or equal to|<=)\s*([^\s,.;]+)", NumericOperator.LESS_EQUAL),
-                (r"(?:equal to|equals|=)\s*([^\s,.;]+)", NumericOperator.EQUAL))
+    patterns = ((r"(?:of\s+)?(?:at least|no less than|greater than or equal to|>=)\s*([^\s,;]+)", NumericOperator.GREATER_EQUAL),
+                (r"(?:at most|no more than|less than or equal to|<=)\s*([^\s,;]+)", NumericOperator.LESS_EQUAL),
+                (r"(?:equal to|equals|=)\s*([^\s,;]+)", NumericOperator.EQUAL))
     property_match = re.search(property_pattern, text, re.IGNORECASE)
     if not property_match:
         return None
@@ -832,6 +848,18 @@ def _nl_expression(text: str, prop: PropertyDefinition) -> NumericExpression | N
     if re.search(r"(?<![<>=])>(?![=])|(?<![<>=])<(?![=])", segment):
         raise HylosLanguageError("Strict > and < comparisons are not supported")
     return None
+
+
+def _nl_boolean_expression(text: str, prop: PropertyDefinition) -> BooleanExpression | None:
+    if prop.sort is not PropertySort.BOOLEAN:
+        return None
+    property_pattern = r"(?<!\w)" + _natural_property_pattern(prop.name) + r"(?!\w)"
+    match = re.search(
+        property_pattern + r"\s+(?:is\s+)?(?:equal\s+to\s+|equals\s+|=\s*)?(true|false)\b",
+        text,
+        re.IGNORECASE,
+    )
+    return BooleanExpression(prop, match.group(1).casefold() == "true") if match else None
 
 
 def _nl_membership_expression(text: str, prop: PropertyDefinition) -> MembershipExpression | None:
@@ -958,14 +986,54 @@ def _explicit_design_space(text: str, catalog: HylosCatalog) -> str | None:
         r"intervene|explain)\b|$))"
     )
     for marker in ("from", "within"):
-        match = re.search(
+        matches = re.finditer(
             rf"\b{marker}\s+(?:the\s+)?(?P<space>[A-Za-z][A-Za-z0-9_\-]*(?:[ _\-]+[A-Za-z0-9_\-]+)*?){clause_boundary}",
             text,
             re.IGNORECASE,
         )
-        if match:
+        for match in matches:
+            if marker == "from" and re.search(r"\b(?:learn|knowledge)\s+$", text[:match.start()], re.IGNORECASE):
+                continue
             return catalog.design_spaces.resolve(match.group("space"), "design space")
     return None
+
+
+def _registry_natural_pattern(registry: TypedRegistry) -> str:
+    """Match registered identifiers as natural words without accepting substrings."""
+    patterns = sorted((_natural_property_pattern(item) for item in registry.entries), key=len, reverse=True)
+    return r"(?:" + "|".join(patterns) + r")"
+
+
+def _resolve_nl_resource_list(raw: str, registry: TypedRegistry, label: str) -> tuple[str, ...]:
+    """Bind a comma- or conjunction-separated natural-language resource list."""
+    normalized = re.sub(r"\s*(?:,\s*)?(?:\band\b)\s*|\s*,\s*", ",", raw.strip(), flags=re.IGNORECASE)
+    return _resolve_list(normalized, registry, label)
+
+
+_NL_RESOURCE_CLAUSE_START = (
+    r"(?:using\s+knowledge|apply\s+knowledge\s+from|learn\s+from|target|aim\s+for|"
+    r"require|must|only\s+allow|subject\s+to|prefer|favor|prioritize|maximize|minimize|"
+    r"avoid|exclude|if\s+(?:empty|no\s+candidates\s+remain)|certify|require\s+certificates|"
+    r"validate\s+by|verify\s+using|correct\s+by|explain|return)"
+)
+
+
+def _nl_resource_clause_items(text: str, marker: str, label: str) -> str | None:
+    """Extract a resource clause payload, stopping before the next NL clause."""
+    match = re.search(marker, text, re.IGNORECASE)
+    if not match:
+        return None
+    remainder = text[match.end():]
+    boundary = re.search(
+        rf"(?=\s*(?:[.;]|(?:,\s*|\b(?:and|then)\s+){_NL_RESOURCE_CLAUSE_START}\b))",
+        remainder,
+        re.IGNORECASE,
+    )
+    raw = remainder[:boundary.start()] if boundary else remainder
+    raw = raw.strip(" ,")
+    if not raw:
+        raise HylosLanguageError(f"{label} requires a registered identifier")
+    return raw
 
 
 def natural_language_to_query(text: str, catalog: HylosCatalog) -> HylosQuery:
@@ -983,6 +1051,8 @@ def natural_language_to_query(text: str, catalog: HylosCatalog) -> HylosQuery:
     if not re.search(r"\b(?:generate|design|find|show|list|return|candidate|compound|material|target|require|prefer|favor|prioritize|maximize|minimize)\b", lowered):
         raise HylosLanguageError("Irrelevant request")
     design_space = _explicit_design_space(stripped, catalog) or catalog.design_spaces.entries[0]
+    named_design = re.search(r"\bdesign\s+(?P<design>[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+)\b", stripped, re.IGNORECASE)
+    design = named_design.group("design") if named_design else "candidates"
     top = re.search(r"\btop\b(?:\s+([^\s,;!?]+))?", stripped, re.IGNORECASE)
     if top:
         raw_count = top.group(1)
@@ -1008,7 +1078,7 @@ def natural_language_to_query(text: str, catalog: HylosCatalog) -> HylosQuery:
         span = stripped[span_start:span_end]
         membership = _nl_membership_expression(span, prop)
         preference = _nl_preference(span, prop)
-        expression = _nl_expression(span, prop)
+        expression = _nl_expression(span, prop) or _nl_boolean_expression(span, prop)
         intent = _intent_for_property(stripped, start, end)
         if membership is not None:
             if intent not in {None, "hard"}:
@@ -1022,6 +1092,8 @@ def natural_language_to_query(text: str, catalog: HylosCatalog) -> HylosQuery:
         if expression is None:
             continue
         if intent == "target":
+            if not isinstance(expression, NumericExpression):
+                raise HylosLanguageError(f"TARGET requires a numeric property: {prop.name}")
             targets.append(expression)
         elif intent == "hard":
             constraints.append(expression)
@@ -1037,28 +1109,75 @@ def natural_language_to_query(text: str, catalog: HylosCatalog) -> HylosQuery:
         has_design_request = re.search(r"\b(?:generate|design|show|find|list|return)\b.*\bcandidates?\b", lowered)
         if linked_properties or not has_design_request:
             raise HylosLanguageError("Incomplete request")
-    def resource_list(pattern: str, registry: TypedRegistry, label: str) -> tuple[str, ...]:
-        match = re.search(pattern, stripped, re.IGNORECASE)
-        return _resolve_list(match.group(1), registry, label) if match else ()
+    knowledge_hint = _registry_natural_pattern(catalog.knowledge_sources)
+    knowledge_raw = _nl_resource_clause_items(
+        stripped,
+        rf"\b(?:using\s+knowledge|apply\s+knowledge\s+from)\s+|\buse\s+(?:the\s+)?(?={knowledge_hint}\b)",
+        "USING KNOWLEDGE",
+    )
+    knowledge_sources = _resolve_nl_resource_list(knowledge_raw, catalog.knowledge_sources, "knowledge source") if knowledge_raw else ()
 
-    knowledge_sources = resource_list(r"\busing\s+knowledge\s+([^.;]+)", catalog.knowledge_sources, "knowledge source")
-    avoid_items = resource_list(r"\bavoid\s+([^.;]+)", catalog.avoidance_items, "avoidance item")
-    certificates = resource_list(r"\bcertify\s+([^.;]+)", catalog.certificates, "certificate")
-    explanation_fields = resource_list(r"\bexplain\s+([^.;]+)", catalog.explanation_fields, "explanation field")
-    learn_match = re.search(r"\blearn\s+from\s+([^.;]+)", stripped, re.IGNORECASE)
-    history_source = catalog.history_sources.resolve(learn_match.group(1), "history source") if learn_match else None
-    correction_match = re.search(r"\bcorrect\s+by\s+([^.;]+)", stripped, re.IGNORECASE)
-    correction_policy = catalog.correction_policies.resolve(correction_match.group(1), "correction policy") if correction_match else None
-    validation_match = re.search(r"\bvalidate\s+by\s+(.+?)\s+budget\s+([+-]?\d+(?:\.\d+)?)", stripped, re.IGNORECASE)
-    validators = _resolve_list(validation_match.group(1), catalog.validators, "validator") if validation_match else ()
-    validation_budget = _parse_budget(validation_match.group(2), "Validation budget") if validation_match else None
-    if re.search(r"\bvalidate\s+by\b", stripped, re.IGNORECASE) and not validation_match:
-        raise HylosLanguageError("VALIDATE BY requires an inline budget")
-    intervention_match = re.search(r"\bif\s+empty\s+intervene\s+on\s+(.+?)(?:\s+budget\s+([+-]?\d+(?:\.\d+)?))?(?:[.;]|$)", stripped, re.IGNORECASE)
-    intervention_families = _resolve_list(intervention_match.group(1), catalog.descriptor_families, "descriptor family") if intervention_match else ()
-    intervention_budget = _parse_budget(intervention_match.group(2), "Intervention budget") if intervention_match and intervention_match.group(2) else None
+    avoid_raw = _nl_resource_clause_items(stripped, r"\b(?:avoid|exclude)\s+", "AVOID")
+    avoid_items = _resolve_nl_resource_list(avoid_raw, catalog.avoidance_items, "avoidance item") if avoid_raw else ()
+
+    certificate_raw = _nl_resource_clause_items(stripped, r"\b(?:certify|require\s+certificates\s+for)\s+", "CERTIFY")
+    certificates = _resolve_nl_resource_list(certificate_raw, catalog.certificates, "certificate") if certificate_raw else ()
+
+    explanation_raw = _nl_resource_clause_items(stripped, r"\bexplain\s+", "EXPLAIN")
+    explanation_fields = _resolve_nl_resource_list(explanation_raw, catalog.explanation_fields, "explanation field") if explanation_raw else ()
+
+    learn_raw = _nl_resource_clause_items(stripped, r"\blearn\s+from\s+", "LEARN FROM")
+    history_source = catalog.history_sources.resolve(learn_raw, "history source") if learn_raw else None
+    if history_source is None:
+        history_match = re.search(
+            r"\buse\s+(?:the\s+)?(?P<history>[^.;]+?)\s+as\s+training\s+history\b",
+            stripped,
+            re.IGNORECASE,
+        )
+        if history_match:
+            history_source = catalog.history_sources.resolve(history_match.group("history"), "history source")
+
+    correction_raw = _nl_resource_clause_items(stripped, r"\bcorrect\s+by\s+", "CORRECT BY")
+    correction_policy = catalog.correction_policies.resolve(correction_raw, "correction policy") if correction_raw else None
+    if correction_policy is None:
+        correction_match = re.search(
+            r"\buse\s+(?:the\s+)?(?P<policy>[^.;]+?)\s+correction\b",
+            stripped,
+            re.IGNORECASE,
+        )
+        if correction_match:
+            correction_policy = catalog.correction_policies.resolve(correction_match.group("policy"), "correction policy")
+
+    validation_marker = re.search(r"\b(?:validate\s+by|verify\s+using)\s+", stripped, re.IGNORECASE)
+    validators, validation_budget = (), None
+    if validation_marker:
+        validation_tail = stripped[validation_marker.end():]
+        validation_match = re.match(r"(?P<items>.+?)\s+(?:with\s+)?budget\s+(?P<budget>\S+)", validation_tail, re.IGNORECASE)
+        if not validation_match:
+            raise HylosLanguageError("VALIDATE BY requires an inline budget")
+        validators = _resolve_nl_resource_list(validation_match.group("items"), catalog.validators, "validator")
+        validation_budget = _parse_nl_budget(validation_match.group("budget"), "Validation budget")
+
+    intervention_marker = re.search(
+        r"\bif\s+(?:empty|no\s+candidates\s+remain)\s*,?\s*intervene\s+on\s+",
+        stripped,
+        re.IGNORECASE,
+    )
+    intervention_families, intervention_budget = (), None
+    if intervention_marker:
+        intervention_tail = stripped[intervention_marker.end():]
+        intervention_match = re.match(
+            rf"(?P<items>.+?)(?:\s+(?:with\s+)?budget\s+(?P<budget>\S+))?(?=\s*(?:[.;]|(?:,\s*|\b(?:and|then)\s+){_NL_RESOURCE_CLAUSE_START}\b))",
+            intervention_tail,
+            re.IGNORECASE,
+        )
+        if not intervention_match:
+            raise HylosLanguageError("IF EMPTY INTERVENE ON requires a registered identifier")
+        intervention_families = _resolve_nl_resource_list(intervention_match.group("items"), catalog.descriptor_families, "descriptor family")
+        if intervention_match.group("budget") is not None:
+            intervention_budget = _parse_nl_budget(intervention_match.group("budget"), "Intervention budget")
     query = HylosQuery(
-        "candidates", design_space, return_count,
+        design, design_space, return_count,
         knowledge_sources=knowledge_sources,
         history_source=history_source,
         targets=tuple(targets), constraints=tuple(constraints), preferences=tuple(preferences),
