@@ -15,6 +15,9 @@ backend/storage/
 *.sqlite
 *.sqlite3
 
+# Generated Hylos NL-to-query corpus reports
+backend/test_results/
+
 # OS / editor
 .DS_Store
 .vscode/

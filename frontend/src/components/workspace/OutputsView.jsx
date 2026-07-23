@@ -1,5 +1,4 @@
 import { FileText } from "lucide-react";
-import ResultTable from "./ResultTable";
 
 export default function OutputsView({ outputs, error }) {
   return (
@@ -24,7 +23,7 @@ export default function OutputsView({ outputs, error }) {
                   <FileText size={15} />
                   <div>
                     <span>{output.name}</span>
-                    <ResultTable result={output.result} hylosQuery={output.content} />
+                    <pre className="hylos-result-query">{output.content}</pre>
                   </div>
                 </div>
               ))}

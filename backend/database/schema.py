@@ -98,6 +98,18 @@ def create_tables():
     ON messages (project_id, user_id, created_at, id)
     """)
 
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS conversation_states (
+        project_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        state_json TEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (project_id, user_id),
+        FOREIGN KEY (project_id) REFERENCES projects(id),
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )
+    """)
+
     message_columns = {
         row["name"] for row in cursor.execute("PRAGMA table_info(messages)").fetchall()
     }

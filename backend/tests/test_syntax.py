@@ -1,75 +1,22 @@
+from syntax.hylos_language import catalog_from_schema, natural_language_to_query
 from syntax.renderer import render_syntax
 
 
-def test_basic_retrieval():
-    result = render_syntax(
-        "basic_retrieval",
-        {
-            "design": "quantum_dye",
-            "design_space": "organic_dye_molecules",
-            "k": "100",
-        },
-    )
+def test_renderer_accepts_only_typed_hylos_ir():
+    catalog = catalog_from_schema({"dataset_name": "records", "columns": []})
+    query = natural_language_to_query("Show the top 2 candidates", catalog)
 
-    assert result["success"] is True
-    assert result["query"] == (
-        "DESIGN quantum_dye\n"
-        "IN SPACE organic_dye_molecules\n"
-        "RETURN top 100 candidates"
-    )
+    result = render_syntax(query, catalog)
+
+    assert result == {
+        "success": True,
+        "error": None,
+        "query": "DESIGN candidates\nIN SPACE records\nRETURN top 2 candidates",
+    }
 
 
-def test_target_property():
-    result = render_syntax(
-        "target_property",
-        {
-            "design": "quantum_dye",
-            "design_space": "organic_dye_molecules",
-            "target_property": "extinction_coefficient",
-            "operator": ">=",
-            "value": "150000",
-            "k": "100",
-        },
-    )
-
-    assert result["success"] is True
-    assert result["query"] == (
-        "DESIGN quantum_dye\n"
-        "IN SPACE organic_dye_molecules\n"
-        "TARGET extinction_coefficient >= 150000\n"
-        "RETURN top 100 candidates"
-    )
-
-
-def test_hard_constraint():
-    result = render_syntax(
-        "hard_constraint",
-        {
-            "design": "quantum_dye",
-            "design_space": "organic_dye_molecules",
-            "constraint_property": "chemical_validity",
-            "operator": "=",
-            "value": "true",
-            "k": "100",
-        },
-    )
-
-    assert result["success"] is True
-    assert result["query"] == (
-        "DESIGN quantum_dye\n"
-        "IN SPACE organic_dye_molecules\n"
-        "SUBJECT TO chemical_validity = true\n"
-        "RETURN top 100 candidates"
-    )
-
-
-def test_missing_slot():
-    result = render_syntax(
-        "basic_retrieval",
-        {
-            "design": "quantum_dye",
-        },
-    )
+def test_renderer_rejects_legacy_template_arguments():
+    result = render_syntax("basic_retrieval", {"design": "candidates"})
 
     assert result["success"] is False
-    assert result["error"] == "Missing required slot: design_space"
+    assert "disabled" in result["error"]

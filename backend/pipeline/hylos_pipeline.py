@@ -1,25 +1,20 @@
-from semantic.builder import build_query
-from validation.pipeline_validator import validate_pipeline
-from generation.hylos_generator import generate_hylos
+"""Typed generation-only Hylos pipeline.
+
+Execution is deliberately outside this module.  A successful result means the
+query is valid, canonically rendered, and parser round-trip safe.
+"""
+from syntax.hylos_language import HylosCatalog, HylosLanguageError, HylosQuery, assert_round_trip
 
 
-def run_hylos_pipeline(rule, slots, available_fields):
-    query = build_query(rule, slots)
-    validation = validate_pipeline(query, available_fields)
-
-    if not validation.valid:
+def run_hylos_pipeline(query, catalog):
+    if not isinstance(query, HylosQuery) or not isinstance(catalog, HylosCatalog):
         return {
             "success": False,
-            "query": query,
-            "validation": validation,
+            "query": None,
             "hylos": None,
+            "error": "Typed HylosQuery and HylosCatalog are required",
         }
-
-    hylos = generate_hylos(query)
-
-    return {
-        "success": True,
-        "query": query,
-        "validation": validation,
-        "hylos": hylos,
-    }
+    try:
+        return {"success": True, "query": query, "hylos": assert_round_trip(query, catalog), "error": None}
+    except HylosLanguageError as error:
+        return {"success": False, "query": query, "hylos": None, "error": str(error)}

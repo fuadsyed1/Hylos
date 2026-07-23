@@ -30,6 +30,9 @@ def build_query(rule: str, slots: dict):
             "value": slots.get("constraint_value_2"),
         })
 
+    for constraint in slots.get("constraints", []):
+        query.constraints.append(dict(constraint))
+
     if "property" in slots:
         query.preferences.append({
             "property": slots.get("property"),
@@ -41,6 +44,9 @@ def build_query(rule: str, slots: dict):
             "property": slots.get("preference_property"),
             "direction": slots.get("preference_direction"),
         })
+
+    for preference in slots.get("preferences", []):
+        query.preferences.append(dict(preference))
 
     if "condition" in slots:
         query.avoid_conditions.append(slots.get("condition"))

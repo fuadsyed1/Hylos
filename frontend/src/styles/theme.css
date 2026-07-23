@@ -1404,6 +1404,12 @@ a {
   font-style: italic;
 }
 
+.hylos-input-unavailable {
+  margin: 0 0 8px;
+  color: #64748b;
+  font-size: 13px;
+}
+
 .hylos-message-role {
   display: block;
   margin-bottom: 6px;

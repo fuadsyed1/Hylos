@@ -36,6 +36,7 @@ export default function Workspace() {
   const [selectedDirectory, setSelectedDirectory] = useState("none");
 
   const [datasetsByProject, setDatasetsByProject] = useState({});
+  const [datasetLoadingByProject, setDatasetLoadingByProject] = useState({});
   const [outputsByProject, setOutputsByProject] = useState({});
   const [outputErrorsByProject, setOutputErrorsByProject] = useState({});
   const [projectTreeByProject, setProjectTreeByProject] = useState({});
@@ -73,6 +74,10 @@ export default function Workspace() {
     ? datasetsByProject[selectedProject.id] || []
     : [];
 
+  const currentDatasetLoading = selectedProject
+    ? Boolean(datasetLoadingByProject[selectedProject.id])
+    : false;
+
   const currentOutputs = selectedProject
     ? outputsByProject[selectedProject.id] || []
     : [];
@@ -88,6 +93,10 @@ export default function Workspace() {
       ...previous,
       [project.id]: createInitialTree(),
     }));
+    setDatasetLoadingByProject((previous) => ({
+      ...previous,
+      [project.id]: false,
+    }));
 
     setSelectedProject(project);
     setSelectedDirectory("project_root");
@@ -97,9 +106,18 @@ export default function Workspace() {
   const handleProjectSelect = async (project) => {
     setSelectedProject(project);
     setSelectedDirectory("project_root");
+    setDatasetLoadingByProject((previous) => ({
+      ...previous,
+      [project.id]: true,
+    }));
 
-    const [datasetResponse, outputData] = await Promise.all([
-      fetch(`${API_BASE_URL}/datasets/${project.id}`),
+    const [datasetData, outputData] = await Promise.all([
+      fetch(`${API_BASE_URL}/datasets/${project.id}`)
+        .then((response) => response.json())
+        .catch(() => ({
+          success: false,
+          error: "Network failure while loading datasets.",
+        })),
       fetch(`${API_BASE_URL}/outputs/${project.id}`)
         .then((response) => response.json())
         .catch(() => ({
@@ -108,13 +126,16 @@ export default function Workspace() {
         })),
     ]);
 
-    const data = await datasetResponse.json();
-    const datasets = data.success ? data.datasets || [] : [];
+    const datasets = datasetData.success ? datasetData.datasets || [] : [];
     const outputs = outputData.success ? outputData.outputs || [] : [];
 
     setDatasetsByProject((previous) => ({
       ...previous,
       [project.id]: datasets,
+    }));
+    setDatasetLoadingByProject((previous) => ({
+      ...previous,
+      [project.id]: false,
     }));
 
     setOutputsByProject((previous) => ({
@@ -487,6 +508,8 @@ export default function Workspace() {
             {selectedProject && selectedDirectory === "project_root" && (
               <HylosInputPanel
                 projectId={selectedProject.id}
+                datasetLoading={currentDatasetLoading}
+                hasDataset={currentDatasets.length === 1}
                 onOutputCreated={handleOutputCreated}
                 outputs={currentOutputs}
               />

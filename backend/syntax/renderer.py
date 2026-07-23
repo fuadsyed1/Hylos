@@ -1,21 +1,15 @@
-from syntax.templates import SYNTAX_TEMPLATES
-from syntax.validator import validate_slots
+from syntax.hylos_language import HylosQuery, HylosCatalog, render_query
 
 
-def render_syntax(template_key: str, slots: dict):
-    valid, error = validate_slots(template_key, slots)
-    if not valid:
+def render_syntax(query, catalog=None):
+    """Compatibility facade for the authoritative typed renderer."""
+    if not isinstance(query, HylosQuery) or not isinstance(catalog, HylosCatalog):
         return {
             "success": False,
-            "error": error,
+            "error": "Legacy templates are disabled; provide typed HylosQuery and HylosCatalog",
             "query": None,
         }
-
-    pattern = SYNTAX_TEMPLATES[template_key]["pattern"]
-    query = pattern.format(**slots)
-
-    return {
-        "success": True,
-        "error": None,
-        "query": query,
-    }
+    try:
+        return {"success": True, "error": None, "query": render_query(query, catalog)}
+    except ValueError as error:
+        return {"success": False, "error": str(error), "query": None}

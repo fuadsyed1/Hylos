@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { API_BASE_URL } from "../../api";
-import ResultTable from "./ResultTable";
 
-export default function HylosInputPanel({ projectId, onOutputCreated, outputs = [] }) {
+export default function HylosInputPanel({
+  projectId,
+  datasetLoading = false,
+  hasDataset = false,
+  onOutputCreated,
+}) {
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const endRef = useRef(null);
+  const inputUnavailable = !projectId || datasetLoading || !hasDataset;
+  const inputUnavailableMessage = datasetLoading
+    ? "Loading this project's dataset..."
+    : !projectId
+      ? "Select a project to begin."
+      : "Upload a CSV dataset before submitting a Hylos request.";
 
   useEffect(() => {
     let cancelled = false;
@@ -58,7 +68,7 @@ export default function HylosInputPanel({ projectId, onOutputCreated, outputs = 
 
   const handleGenerate = async () => {
     const text = query.trim();
-    if (!text || !projectId || loading) return;
+    if (!text || inputUnavailable || loading) return;
 
     const nonce = Date.now();
     const optimisticUser = {
@@ -87,34 +97,26 @@ export default function HylosInputPanel({ projectId, onOutputCreated, outputs = 
         body: JSON.stringify({ query: text, project_id: projectId }),
       });
       const data = await response.json();
-      const persisted = (data.messages || []).map((message) => (
-        message.id === data.messages?.[1]?.id
-          ? { ...message, result: data.execution }
-          : message
-      ));
-
       setMessages((previous) => {
         const settled = previous.filter(
           (message) => message.id !== optimisticUser.id && message.id !== pendingAssistant.id
         );
-        if (persisted.length > 0) return [...settled, ...persisted];
+        if (!data.hylos_query) return [...settled, optimisticUser];
         return [...settled, optimisticUser, {
-          id: `response-error-${nonce}`,
+          id: `hylos-${nonce}`,
           role: "assistant",
-          message_type: "error",
-          content: data.error || "Hylos could not process that request.",
+          message_type: "hylos_query",
+          content: data.hylos_query,
         }];
       });
 
-      if (data.success) {
+      if (data.hylos_query) {
         onOutputCreated?.({
-          id: data.output?.id || nonce,
-          name: data.output?.name || `hylos_query_${nonce}.json`,
+          id: nonce,
+          name: `hylos_query_${nonce}.json`,
           type: "hylos_query",
-          content: data.output?.content || data.hylos_query,
-          file_path: data.output?.file_path,
-          created_at: data.output?.created_at || new Date().toISOString(),
-          result: data.output?.result || data.execution,
+          content: data.hylos_query,
+          created_at: new Date().toISOString(),
         });
       }
     } catch {
@@ -143,9 +145,7 @@ export default function HylosInputPanel({ projectId, onOutputCreated, outputs = 
 
         {loadingHistory && <div className="hylos-loading-message">Loading conversation...</div>}
 
-        {messages.map((message) => {
-          const savedResult = outputs.find((output) => output.id === message.output_id)?.result;
-          const execution = message.result || savedResult;
+        {messages.filter((message) => message.role === "user" || message.message_type === "hylos_query").map((message) => {
           return (
           <div key={message.id} className={`hylos-message-row ${message.role}`}>
             <div className={`hylos-message ${message.message_type}`}>
@@ -153,10 +153,7 @@ export default function HylosInputPanel({ projectId, onOutputCreated, outputs = 
                 {message.role === "user" ? "You" : "Hylos"}
               </span>
               {message.message_type === "hylos_query" ? (
-                <>
-                  <pre>{message.content}</pre>
-                  <ResultTable result={execution} showQuery={false} />
-                </>
+                <pre>{message.content}</pre>
               ) : (
                 <p>{message.content}</p>
               )}
@@ -168,6 +165,11 @@ export default function HylosInputPanel({ projectId, onOutputCreated, outputs = 
       </div>
 
       <div className="hylos-input-panel">
+        {inputUnavailable && (
+          <p className="hylos-input-unavailable" role="status">
+            {inputUnavailableMessage}
+          </p>
+        )}
         <textarea
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -177,13 +179,13 @@ export default function HylosInputPanel({ projectId, onOutputCreated, outputs = 
               handleGenerate();
             }
           }}
-          placeholder="Ask Hylos what you want to design or analyze..."
-          disabled={loading}
+          placeholder={inputUnavailable ? inputUnavailableMessage : "Ask Hylos what you want to design or analyze..."}
+          disabled={loading || inputUnavailable}
         />
         <button
           className="new-project-btn"
           onClick={handleGenerate}
-          disabled={loading || !query.trim()}
+          disabled={loading || inputUnavailable || !query.trim()}
         >
           <Search size={16} />
           {loading ? " Generating..." : " Generate"}

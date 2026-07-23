@@ -1,5 +1,4 @@
 import os
-import time
 
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +7,9 @@ from pydantic import BaseModel
 from auth.auth_service import create_user, login_user
 from auth.development_user_service import get_default_user
 from conversations.message_service import get_messages, save_message
+from conversations.request_service import (
+    clear_request_state,
+)
 from database.schema import create_tables
 from projects.project_service import create_project, get_projects_by_user
 from datasets.dataset_service import (
@@ -15,11 +17,13 @@ from datasets.dataset_service import (
     get_single_dataset_by_project,
     register_dataset,
 )
-from syntax.conversion_service import convert_query
-from syntax.nl_converter import NLConversionError
-from pipeline.hylos_pipeline import run_hylos_pipeline
-from outputs.output_service import get_outputs_by_project, save_output
-from execution.csv_executor import CSVExecutionError, execute_hylos_query
+from outputs.output_service import get_outputs_by_project
+from syntax.hylos_language import (
+    HylosLanguageError,
+    assert_round_trip,
+    catalog_from_schema,
+    natural_language_to_query,
+)
 
 
 app = FastAPI(title="Hylos Backend")
@@ -141,25 +145,12 @@ def generate_hylos(request: HylosGenerateRequest):
     if not user_result["success"]:
         return user_result
 
-    user_message = user_result["message"]
-
-    def fail(error_text, conversion_source="failed"):
-        assistant_result = save_message(
-            request.project_id,
-            user_id,
-            "assistant",
-            error_text,
-            "error",
-        )
-        messages = [user_message]
-        if assistant_result["success"]:
-            messages.append(assistant_result["message"])
-        return {
-            "success": False,
-            "error": error_text,
-            "messages": messages,
-            "conversion_source": conversion_source,
-        }
+    def fail(error_text):
+        # Errors remain internal/persisted for the conversation log.  The public
+        # generation contract intentionally exposes no diagnostic detail.
+        save_message(request.project_id, user_id, "assistant", error_text, "error")
+        clear_request_state(request.project_id, user_id)
+        return {"hylos_query": None}
 
     dataset_result = get_single_dataset_by_project(
         request.project_id,
@@ -170,69 +161,26 @@ def generate_hylos(request: HylosGenerateRequest):
         return fail(dataset_result["error"])
 
     schema = dataset_result["dataset"]["schema_json"]
-    available_fields = [column["name"] for column in schema["columns"]]
-
     try:
-        conversion = convert_query(request.query, schema)
-    except NLConversionError as error:
+        catalog = catalog_from_schema(schema)
+        query = natural_language_to_query(request.query, catalog)
+        hylos = assert_round_trip(query, catalog)
+    except HylosLanguageError as error:
         return fail(str(error))
-
-    parsed = conversion.parsed
-
-    result = run_hylos_pipeline(
-        parsed["rule"],
-        parsed["slots"],
-        available_fields,
-    )
-
-    if not result["success"]:
-        return fail(
-            "Semantic validation failed: "
-            + "; ".join(result["validation"].errors),
-            conversion.source,
-        )
-
-    try:
-        execution = execute_hylos_query(result["query"], dataset_result["dataset"])
-    except CSVExecutionError as error:
-        return fail(f"Hylos execution failed: {error}", conversion.source)
-
-    output_name = f"hylos_query_{int(time.time())}"
-
-    saved_output = save_output(
-        request.project_id,
-        user_id,
-        output_name,
-        {
-            "hylos_query": result["hylos"],
-            "result": execution,
-        },
-    )
-
-    if not saved_output.get("success"):
-        return fail("Output persistence failed", conversion.source)
 
     assistant_result = save_message(
         request.project_id,
         user_id,
         "assistant",
-        result["hylos"],
+        hylos,
         "hylos_query",
-        output_id=saved_output["output"]["id"],
     )
     if not assistant_result["success"]:
         return {
-            "success": False,
-            "error": assistant_result["error"],
-            "messages": [user_message],
+            "hylos_query": None,
         }
 
+    clear_request_state(request.project_id, user_id)
     return {
-        "success": True,
-        "hylos_query": result["hylos"],
-        "output": saved_output.get("output"),
-        "execution": execution,
-        "result": execution,
-        "messages": [user_message, assistant_result["message"]],
-        "conversion_source": conversion.source,
+        "hylos_query": hylos,
     }

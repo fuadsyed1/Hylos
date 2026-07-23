@@ -4,12 +4,17 @@ from llm.config import LLMConfig
 from llm.converter import convert_with_llm
 from llm.errors import LLMError
 from llm.factory import create_provider
-from syntax.nl_converter import NLConversionError, convert_nl_to_hylos_input
+from syntax.hylos_language import (
+    HylosLanguageError,
+    HylosQuery,
+    catalog_from_schema,
+    natural_language_to_query,
+)
 
 
 @dataclass(frozen=True)
 class ConversionResult:
-    parsed: dict
+    query: HylosQuery
     source: str
 
 
@@ -36,22 +41,22 @@ def convert_query(nl_query, schema, config=None, provider=None):
         try:
             active_provider = provider or create_provider(config)
             return ConversionResult(
-                parsed=convert_with_llm(nl_query, schema, active_provider),
+                query=convert_with_llm(nl_query, schema, active_provider),
                 source="llm",
             )
-        except (LLMError, NLConversionError) as error:
+        except (LLMError, HylosLanguageError) as error:
             llm_error = str(error)
 
     try:
         return ConversionResult(
-            parsed=convert_nl_to_hylos_input(nl_query, schema),
+            query=natural_language_to_query(nl_query, catalog_from_schema(schema)),
             source=("deterministic_fallback" if llm_attempted else "deterministic"),
         )
-    except NLConversionError as error:
+    except HylosLanguageError as error:
         hint = _field_hint(schema)
         base = (
             "I could not map that request safely to the uploaded dataset. "
             f"Mention one of these fields: {hint}."
         )
         details = llm_error or str(error)
-        raise NLConversionError(f"{details}. {base}") from error
+        raise HylosLanguageError(f"{details}. {base}") from error

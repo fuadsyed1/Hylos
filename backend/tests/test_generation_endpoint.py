@@ -66,30 +66,15 @@ def setup_endpoint_context(tmp_path, monkeypatch, with_dataset=True):
 def request():
     return backend_main.HylosGenerateRequest(
         query=(
-            "Find the top 5 candidates with quality score at least 80 "
+            "Find the top 5 candidates and require quality score at least 80 "
             "and prefer highest long term stability"
         ),
         project_id=73,
     )
 
 
-def test_successful_endpoint_conversation_flow_and_output_save(tmp_path, monkeypatch):
+def test_successful_endpoint_returns_only_canonical_hylos(tmp_path, monkeypatch):
     setup_endpoint_context(tmp_path, monkeypatch)
-    output_calls = []
-
-    def save_output(project_id, user_id, output_name, table_data):
-        output_calls.append(table_data)
-        return {
-            "success": True,
-            "output": {
-                "id": 1,
-                "project_id": project_id,
-                "name": output_name,
-                "file_path": "temporary-output.json",
-            },
-        }
-
-    monkeypatch.setattr(backend_main, "save_output", save_output)
     response = backend_main.generate_hylos(request())
 
     expected = (
@@ -97,46 +82,25 @@ def test_successful_endpoint_conversation_flow_and_output_save(tmp_path, monkeyp
         "SUBJECT TO Quality Score >= 80\nPREFER Long-Term Stability HIGH\n"
         "RETURN top 5 candidates"
     )
-    assert response["success"] is True
-    assert response["hylos_query"] == expected
-    assert [message["role"] for message in response["messages"]] == ["user", "assistant"]
-    assert response["messages"][1]["message_type"] == "hylos_query"
-    assert output_calls[0]["hylos_query"] == expected
-    assert output_calls[0]["result"]["matched_count"] == 1
-    assert output_calls[0]["result"]["returned_count"] == 1
-    assert response["conversion_source"] == "deterministic"
+    assert response == {"hylos_query": expected}
     assert len(message_service.get_messages(73, 91)["messages"]) == 2
 
 
 def test_failed_endpoint_flow_persists_user_and_assistant_error(tmp_path, monkeypatch):
     setup_endpoint_context(tmp_path, monkeypatch, with_dataset=False)
-    output_calls = []
-    monkeypatch.setattr(backend_main, "save_output", lambda *args: output_calls.append(args))
 
     response = backend_main.generate_hylos(request())
 
-    assert response["success"] is False
-    assert response["error"] == "No uploaded dataset found for this project"
-    assert [message["message_type"] for message in response["messages"]] == [
-        "natural_language", "error"
-    ]
+    assert response == {"hylos_query": None}
     assert len(message_service.get_messages(73, 91)["messages"]) == 2
-    assert output_calls == []
-    assert response["conversion_source"] == "failed"
 
 
-def test_output_persistence_failure_does_not_create_success_message(tmp_path, monkeypatch):
+def test_ambiguous_or_unsupported_request_returns_only_null(tmp_path, monkeypatch):
     setup_endpoint_context(tmp_path, monkeypatch)
-    monkeypatch.setattr(
-        backend_main,
-        "save_output",
-        lambda *args, **kwargs: {"success": False, "error": "disk detail"},
+    response = backend_main.generate_hylos(
+        backend_main.HylosGenerateRequest(
+            query="Find candidates with quality score at least 80.",
+            project_id=73,
+        )
     )
-
-    response = backend_main.generate_hylos(request())
-
-    assert response["success"] is False
-    assert response["error"] == "Output persistence failed"
-    assert [message["message_type"] for message in response["messages"]] == [
-        "natural_language", "error"
-    ]
+    assert response == {"hylos_query": None}
